@@ -1,5 +1,5 @@
 /**
- * Pop-culture themes: heroes, spooky, adventure, jobs and stars (holidays and sports live in skinEvents.ts). These are original archetype
+ * Pop-culture themes: heroes, spooky, adventure, jobs and stars (holidays and sports live in skinEvents.ts; food, onesies, history and more jobs in skinExtra.ts). These are original archetype
  * costumes (no specific characters), painted over a normal human skin like the other costumes.
  */
 import {
@@ -13,9 +13,14 @@ import {
   EVENT_LABELS, EVENT_VARIANTS, HOLIDAY_KINDS, SPORT_KINDS, adaptEventHuman, eventRerolls, genEventColors, paintEventCostume,
   type EventKind,
 } from './skinEvents.ts';
+import {
+  EXTRA_JOB_KINDS, EXTRA_LABELS, EXTRA_VARIANTS, FOOD_KINDS, HISTORY_KINDS, ONESIE_KINDS,
+  adaptExtraHuman, extraRerolls, genExtraColors, isExtraKind, paintExtraCostume, type ExtraKind,
+} from './skinExtra.ts';
 
 export type PopKind =
   | EventKind
+  | ExtraKind
   | 'superhero' | 'villain' | 'luchador'
   | 'vampire' | 'mummy' | 'werewolf' | 'scarecrow'
   | 'pirate' | 'cowboy' | 'viking' | 'samurai'
@@ -26,8 +31,11 @@ export const POP_GROUPS: { id: string; label: string; kinds: PopKind[] }[] = [
   { id: 'heroes', label: 'Heroes', kinds: ['superhero', 'villain', 'luchador'] },
   { id: 'spooky', label: 'Spooky', kinds: ['vampire', 'mummy', 'werewolf', 'scarecrow'] },
   { id: 'adventure', label: 'Adventure', kinds: ['pirate', 'cowboy', 'viking', 'samurai'] },
-  { id: 'jobs', label: 'Jobs', kinds: ['chef', 'firefighter', 'doctor', 'builder', 'scientist'] },
+  { id: 'jobs', label: 'Jobs', kinds: ['chef', 'firefighter', 'doctor', 'builder', 'scientist', ...EXTRA_JOB_KINDS] },
   { id: 'stars', label: 'Stars', kinds: ['rockstar', 'popstar', 'gamer'] },
+  { id: 'food', label: 'Food', kinds: FOOD_KINDS },
+  { id: 'onesies', label: 'Onesies', kinds: ONESIE_KINDS },
+  { id: 'history', label: 'History', kinds: HISTORY_KINDS },
   { id: 'holidays', label: 'Holidays', kinds: HOLIDAY_KINDS },
   { id: 'sports', label: 'Sports', kinds: ['athlete', ...SPORT_KINDS] },
 ];
@@ -43,6 +51,7 @@ export const POP_LABELS: Record<PopKind, string> = {
   chef: 'Chef', firefighter: 'Firefighter', doctor: 'Doctor', builder: 'Builder', scientist: 'Scientist',
   rockstar: 'Rock star', popstar: 'Pop star', athlete: 'Basketball / soccer', gamer: 'Gamer',
   ...EVENT_LABELS,
+  ...EXTRA_LABELS,
 };
 
 export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
@@ -52,6 +61,7 @@ export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
   chef: { chef: 1 }, firefighter: { firefighter: 1 }, doctor: { coat: 60, scrubs: 40 }, builder: { builder: 1 }, scientist: { scientist: 1 },
   rockstar: { rockstar: 1 }, popstar: { popstar: 1 }, athlete: { basketball: 50, soccer: 50 }, gamer: { gamer: 1 },
   ...EVENT_VARIANTS,
+  ...EXTRA_VARIANTS,
 };
 
 // ---------------------------------------------------------------------------
@@ -61,6 +71,7 @@ export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
 export function genPopColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: RGB) {
   const k = c.kind as PopKind;
   if (isEventKind(k)) return genEventColors(rng, wild, c);
+  if (isExtraKind(k)) return genExtraColors(rng, wild, c);
   const bright = () => (wild ? randomHue(rng, 70, 45) : pick(rng, BRIGHT));
   switch (k) {
     case 'superhero':
@@ -196,6 +207,7 @@ const HAIRLESS: PopKind[] = ['luchador', 'mummy', 'werewolf', 'scarecrow'];
 
 export function adaptPopHuman(rng: Rng, wild: boolean, kind: PopKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
   if (isEventKind(kind)) return adaptEventHuman(rng, wild, kind, h, parts);
+  if (isExtraKind(kind)) return adaptExtraHuman(rng, wild, kind, h, parts);
   if (parts.hair && HAIRLESS.includes(kind)) h.hair.style = 'bald';
   if (parts.face) {
     h.face.accessory = kind === 'rockstar' && rng() < 0.4 ? 'sunglasses' : 'none';
@@ -245,6 +257,7 @@ export function adaptPopHuman(rng: Rng, wild: boolean, kind: PopKind, h: HumanLi
 export function popRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit' | 'colors')[] {
   const k = c.kind as PopKind;
   if (isEventKind(k)) return eventRerolls(c);
+  if (isExtraKind(k)) return extraRerolls(c);
   if (k === 'mummy' || k === 'werewolf' || k === 'scarecrow') return ['outfit', 'colors'];
   if (k === 'luchador') return ['skin', 'face', 'outfit', 'colors'];
   if (k === 'superhero' && c.variant === 'cowl') return ['skin', 'outfit', 'colors'];
@@ -269,6 +282,7 @@ const emblemAt = (pattern: number, x: number, y: number, top = 2) => {
 
 export function paintPopCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, seed: number) {
   if (isEventKind(c.kind)) return paintEventCostume(paint, c, h, seed);
+  if (isExtraKind(c.kind)) return paintExtraCostume(paint, c, h, seed);
   const { main, alt, accent, glow } = c;
   const sd = seed & 0xffff;
   const arms = [B.rightArm, B.leftArm];

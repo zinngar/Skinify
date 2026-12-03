@@ -203,7 +203,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
   const arms = [B.rightArm, B.leftArm];
   const legs = [B.rightLeg, B.leftLeg];
   const skin: Paint = { c: h.skin, m: 'skin' };
-  const { mot, hat } = paintKit(paint, sd);
+  const { mot } = paintKit(paint, sd);
   const front34 = (p: Px) => p.face === 'front' && (p.x === 3 || p.x === 4);
   /** Left/right faces of a 4-wide limb, middle two columns: a side stripe. */
   const sideStripe = (p: Px) => (p.face === 'right' || p.face === 'left') && (p.x === 1 || p.x === 2);
