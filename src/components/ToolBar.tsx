@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSkin } from '../context/SkinContext';
 import { TOOLS, exportSkin } from '../lib/tools';
+import { loadImage, normalizeSkin } from '../lib/skin';
 import { Undo, Redo, Download, Upload, Trash2, Camera } from 'lucide-react';
 import { ColorPicker, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
@@ -8,7 +9,7 @@ import 'react-color-palette/css';
 const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
-    setSkinData, saveHistory, canvasRef, clearCanvas, resetCamera
+    loadSkin, canvasRef, clearCanvas, resetCamera
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
 
@@ -22,27 +23,13 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const data = event.target?.result as string;
-        const img = new Image();
-        img.onload = () => {
-          const canvas = canvasRef.current;
-          if (canvas) {
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.clearRect(0, 0, 64, 64);
-              ctx.drawImage(img, 0, 0, 64, 64);
-              saveHistory();
-              setSkinData(canvas.toDataURL());
-            }
-          }
-        };
-        img.src = data;
-      };
-      reader.readAsDataURL(file);
-    }
+    e.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    loadImage(url, false)
+      .then(img => loadSkin(normalizeSkin(img)))
+      .catch(() => alert('Could not read that image.'))
+      .finally(() => URL.revokeObjectURL(url));
   };
 
   const tools = TOOLS;

@@ -26,6 +26,7 @@ interface SkinContextType {
   redo: () => void;
   saveHistory: () => void;
   clearCanvas: () => void;
+  loadSkin: (source: CanvasImageSource) => void;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -125,6 +126,15 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     }
   }, [saveHistory]);
 
+  /** Replace the whole skin with a 64x64 image (undoable). */
+  const loadSkin = useCallback((source: CanvasImageSource) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.drawImage(source, 0, 0, 64, 64);
+    saveHistory();
+  }, [saveHistory]);
+
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
   }, []);
@@ -137,7 +147,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
-      clearCanvas,
+      clearCanvas, loadSkin,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
