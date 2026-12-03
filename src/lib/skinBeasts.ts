@@ -17,7 +17,7 @@ type Pattern = 'none' | 'spots' | 'patches' | 'stripes' | 'rings' | 'ribs' | 'po
 type Eyes = 'dot' | 'white' | 'glow' | 'slit' | 'big' | 'compound' | 'angry' | 'hollow' | 'closed' | 'single' | 'patch' | 'none';
 type Snout = 'none' | 'pig' | 'muzzle' | 'beak' | 'nose' | 'face' | 'pumpkin';
 type Mouth = 'none' | 'line' | 'teeth' | 'fangs' | 'tusks' | 'grin';
-type HeadExtra = 'none' | 'horns' | 'ears' | 'longEars' | 'antennae' | 'crown' | 'witchHat' | 'comb' | 'mane' | 'gills' | 'fins' | 'mushrooms' | 'shell' | 'spikes';
+type HeadExtra = 'none' | 'horns' | 'ears' | 'pointyEars' | 'foxEars' | 'longEars' | 'antennae' | 'crown' | 'witchHat' | 'comb' | 'mane' | 'gills' | 'fins' | 'mushrooms' | 'shell' | 'spikes';
 type Back = 'none' | 'wings' | 'shell' | 'saddle' | 'blanket' | 'moss';
 type Limbs = 'same' | 'dark' | 'hooves' | 'paws' | 'socks' | 'bird' | 'fins' | 'hands' | 'sticks' | 'tentacles' | 'claws';
 type Outfit = 'none' | 'robe' | 'tunic' | 'apron' | 'loincloth';
@@ -44,7 +44,31 @@ interface Features {
   spine?: boolean;
   /** Chicken wattle / witch wart / goat beard. */
   chin?: 'wattle' | 'wart' | 'beard';
+  /** A hand-drawn front face from FACES (replaces eyes, snout and mouth). */
+  face?: keyof typeof FACES;
+  /** Colored collar around the neck (wolves). */
+  collar?: boolean;
 }
+
+/**
+ * Front faces, top row first. Legend: . fur, d darker fur, l muzzle/belly color, e eye color,
+ * k near-black, w white, p pink, W whisker (contrasts with the fur), B white blaze on some horses.
+ */
+const FACES = {
+  wolf: ['........', '........', '.dd..dd.', '.wk..kw.', '...ll...', '..llll..', '..lkkl..', '...dd...'],
+  fox: ['........', '........', '........', '.kk..kk.', 'l......l', 'll....ll', 'lll..lll', 'lllkklll'],
+  cat: ['........', '........', '........', '.ee..ee.', '.ek..ke.', 'W..pp..W', '...ll...', '........'],
+  rabbit: ['........', '........', '........', '.e....e.', '........', '...pp...', '..lwwl..', '...ll...'],
+  horse: ['........', '........', '...BB...', 'e..BB..e', '...BB...', '........', '.dddddd.', '.dkddkd.'],
+  donkey: ['........', '........', '........', 'e......e', '........', '.llllll.', '.llllll.', '.lkllkl.'],
+  camel: ['........', '........', '........', 'dd....dd', 'ek....ke', '........', '.llllll.', '.lkllkl.'],
+  llama: ['........', '........', '........', '.k....k.', '........', '...ll...', '..llll..', '..lddl..'],
+  goat: ['........', '........', '........', '........', 'ek....ke', '........', '...kk...', '...ww...'],
+  cow: ['........', '........', '........', '.we..ew.', '........', '.llllll.', '.lkllkl.', '.llllll.'],
+  armadillo: ['........', '........', '........', '.k....k.', '...pp...', '...pp...', '...pp...', '...kk...'],
+  sniffer: ['........', '........', '........', '.e....e.', '..llll..', '.llllll.', '.lkllkl.', '..llll..'],
+  dolphin: ['........', '........', '........', '.k....k.', '........', '..llll..', '..dddd..', '..llll..'],
+};
 
 interface Variant {
   name: string;
@@ -179,7 +203,7 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'smooth', eyes: 'glow', glowSpots: 0.1, limbs: 'tentacles' },
     variants: [v('glow', [185, 60, 28], { alt: [185, 55, 38], glow: [175, 90, 65] })] },
   { id: 'dolphin', label: 'Dolphin', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'dot', snout: 'muzzle', mouth: 'line', belly: true, limbs: 'fins' },
+    f: { tex: 'smooth', eyes: 'dot', face: 'dolphin', belly: true, limbs: 'fins' },
     variants: [v('dolphin', [210, 15, 55], { alt: [210, 18, 40], belly: [210, 10, 85] })] },
   { id: 'axolotl', label: 'Axolotl', group: 'aquatic',
     f: { tex: 'smooth', eyes: 'dot', mouth: 'line', head: 'gills', belly: true, limbs: 'same' },
@@ -218,14 +242,14 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'smooth', eyes: 'white', eyeRow: 3, snout: 'pig', limbs: 'hooves' },
     variants: [v('temperate', [350, 55, 75], { w: 3, eye: [[0, 0, 10]] }), v('cold', [30, 35, 48], { eye: [[0, 0, 10]] }), v('warm', [20, 55, 48], { eye: [[0, 0, 10]] })] },
   { id: 'cow', label: 'Cow', group: 'animals',
-    f: { tex: 'fur', pattern: 'spots', eyes: 'white', eyeRow: 3, snout: 'muzzle', head: 'horns', limbs: 'hooves' },
+    f: { tex: 'fur', pattern: 'spots', eyes: 'white', eyeRow: 3, face: 'cow', head: 'horns', limbs: 'hooves' },
     variants: [
       v('temperate', [25, 35, 28], { alt: [0, 0, 90], belly: [0, 0, 85], accent: [40, 15, 80], w: 3 }),
       v('cold', [25, 30, 45], { alt: [30, 25, 70], belly: [30, 20, 80], accent: [40, 15, 80] }),
       v('warm', [15, 55, 40], { alt: [20, 40, 70], belly: [20, 30, 80], accent: [40, 15, 80] }),
     ] },
   { id: 'mooshroom', label: 'Mooshroom', group: 'animals',
-    f: { tex: 'fur', pattern: 'spots', eyes: 'white', eyeRow: 3, snout: 'muzzle', head: 'mushrooms', limbs: 'hooves' },
+    f: { tex: 'fur', pattern: 'spots', eyes: 'white', eyeRow: 3, face: 'cow', head: 'mushrooms', limbs: 'hooves' },
     variants: [v('red', [0, 70, 42], { alt: [0, 0, 90], belly: [0, 0, 85], accent: [0, 80, 45], w: 3 }), v('brown', [25, 40, 38], { alt: [30, 20, 75], belly: [30, 20, 82], accent: [25, 45, 40] })] },
   { id: 'sheep', label: 'Sheep', group: 'animals',
     f: { tex: 'fur', eyes: 'white', eyeRow: 4, snout: 'face', limbs: 'socks' },
@@ -234,7 +258,7 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'feathers', eyes: 'dot', snout: 'beak', chin: 'wattle', head: 'comb', limbs: 'bird' },
     variants: [v('temperate', [0, 0, 94], { accent: [40, 90, 55], w: 3 }), v('cold', [30, 25, 75], { accent: [40, 90, 55] }), v('warm', [25, 55, 50], { accent: [40, 90, 55] })] },
   { id: 'horse', label: 'Horse', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'mane', limbs: 'hooves' },
+    f: { tex: 'fur', eyes: 'dot', face: 'horse', head: 'mane', limbs: 'hooves' },
     variants: [
       v('white', [40, 15, 88], { alt: [40, 10, 75] }), v('creamy', [38, 45, 70], { alt: [35, 40, 55] }),
       v('chestnut', [20, 55, 38], { alt: [20, 45, 25] }), v('brown', [25, 40, 28], { alt: [25, 35, 18] }),
@@ -243,26 +267,26 @@ export const MOB_DEFS: MobDef[] = [
       v('paint', [25, 40, 35], { alt: [0, 0, 92], f: { pattern: 'patches' } }),
     ] },
   { id: 'donkey', label: 'Donkey', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'longEars', limbs: 'hooves' },
+    f: { tex: 'fur', eyes: 'dot', face: 'donkey', head: 'longEars', limbs: 'hooves' },
     variants: [v('donkey', [30, 10, 50], { belly: [30, 10, 75], accent: [30, 10, 50] })] },
   { id: 'mule', label: 'Mule', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'longEars', limbs: 'hooves' },
+    f: { tex: 'fur', eyes: 'dot', face: 'donkey', head: 'longEars', limbs: 'hooves' },
     variants: [v('mule', [25, 40, 24], { belly: [30, 30, 45], accent: [25, 40, 24] })] },
   { id: 'skeleton_horse', label: 'Skeleton horse', group: 'animals',
-    f: { tex: 'smooth', pattern: 'ribs', eyes: 'hollow', snout: 'muzzle', head: 'mane', limbs: 'hooves' },
-    variants: [v('bone', [45, 12, 82], { alt: [45, 10, 45], belly: [45, 10, 70] })] },
+    f: { tex: 'smooth', pattern: 'ribs', eyes: 'hollow', face: 'horse', head: 'mane', limbs: 'hooves' },
+    variants: [v('bone', [45, 12, 82], { alt: [45, 10, 45], belly: [45, 10, 70], eye: [45, 10, 30] })] },
   { id: 'llama', label: 'Llama', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'longEars', limbs: 'same' },
+    f: { tex: 'fur', eyes: 'dot', face: 'llama', head: 'longEars', limbs: 'same' },
     variants: [v('creamy', [40, 40, 85], { belly: [40, 30, 75], accent: [40, 40, 85] }), v('white', [0, 0, 92], { belly: [0, 0, 82], accent: [0, 0, 92] }),
       v('brown', [28, 40, 40], { belly: [28, 30, 55], accent: [28, 40, 40] }), v('gray', [0, 0, 58], { belly: [0, 0, 70], accent: [0, 0, 58] })] },
   { id: 'trader_llama', label: 'Trader llama', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'longEars', back: 'blanket', limbs: 'same' },
+    f: { tex: 'fur', eyes: 'dot', face: 'llama', head: 'longEars', back: 'blanket', limbs: 'same' },
     variants: [v('trader', [40, 40, 85], { belly: [40, 30, 75], accent: [40, 40, 85], cloth: [[220, 60, 45]], cloth2: [[45, 85, 55]] })] },
   { id: 'camel', label: 'Camel', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'ears', limbs: 'hooves' },
+    f: { tex: 'fur', eyes: 'dot', face: 'camel', limbs: 'hooves' },
     variants: [v('wild', [38, 45, 62], { belly: [38, 40, 72], alt: [30, 35, 45] }), v('saddled', [38, 45, 62], { belly: [38, 40, 72], alt: [30, 35, 45], f: { back: 'saddle' } })] },
   { id: 'rabbit', label: 'Rabbit', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'longEars', limbs: 'paws' },
+    f: { tex: 'fur', eyes: 'dot', face: 'rabbit', head: 'longEars', limbs: 'paws' },
     variants: [
       v('brown', [28, 30, 45], { belly: [30, 25, 70], accent: [28, 30, 45] }), v('white', [0, 0, 94], { belly: [0, 0, 98], accent: [350, 50, 80], eye: [0, 70, 45] }),
       v('black', [0, 0, 15], { belly: [0, 0, 25], accent: [0, 0, 15] }), v('gold', [42, 60, 65], { belly: [45, 50, 80], accent: [42, 60, 65] }),
@@ -270,7 +294,7 @@ export const MOB_DEFS: MobDef[] = [
       v('black & white', [0, 0, 94], { alt: [0, 0, 15], belly: [0, 0, 98], accent: [0, 0, 15], f: { pattern: 'patches' } }),
     ] },
   { id: 'cat', label: 'Cat', group: 'animals',
-    f: { tex: 'fur', eyes: 'slit', snout: 'muzzle', head: 'ears', limbs: 'paws' },
+    f: { tex: 'fur', eyes: 'slit', face: 'cat', head: 'pointyEars', limbs: 'paws' },
     variants: [
       v('tabby', [30, 30, 45], { alt: [30, 30, 25], belly: [35, 25, 70], f: { pattern: 'stripes' } }),
       v('tuxedo', [0, 0, 12], { belly: [0, 0, 92] }), v('red', [25, 75, 55], { alt: [20, 70, 40], belly: [35, 60, 80], f: { pattern: 'stripes' } }),
@@ -281,19 +305,19 @@ export const MOB_DEFS: MobDef[] = [
       v('black', [260, 10, 10], { belly: [260, 10, 16] }),
     ].map((x) => ({ ...x, eye: [[90, 70, 50], [50, 85, 55], [200, 70, 60]] as HSL[] })) },
   { id: 'ocelot', label: 'Ocelot', group: 'animals',
-    f: { tex: 'fur', pattern: 'spots', eyes: 'slit', snout: 'muzzle', head: 'ears', limbs: 'paws' },
+    f: { tex: 'fur', pattern: 'spots', eyes: 'slit', face: 'cat', head: 'pointyEars', limbs: 'paws' },
     variants: [v('ocelot', [45, 60, 60], { alt: [30, 45, 28], belly: [45, 50, 80], eye: [[100, 70, 45]] })] },
   { id: 'wolf', label: 'Wolf', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'ears', limbs: 'paws' },
+    f: { tex: 'fur', eyes: 'dot', face: 'wolf', head: 'pointyEars', collar: true, limbs: 'paws' },
     variants: [
       v('pale', [40, 10, 85], { belly: [40, 10, 92] }), v('woods', [30, 30, 35], { belly: [35, 25, 60] }),
       v('ashen', [0, 0, 55], { belly: [0, 0, 75] }), v('black', [0, 0, 14], { belly: [0, 0, 30] }),
       v('chestnut', [20, 45, 38], { belly: [30, 35, 65] }), v('rusty', [18, 60, 45], { belly: [25, 45, 70] }),
       v('snowy', [0, 0, 95], { belly: [0, 0, 98] }), v('spotted', [35, 40, 70], { alt: [25, 40, 35], belly: [35, 30, 85], f: { pattern: 'spots' } }),
       v('striped', [35, 35, 55], { alt: [30, 30, 30], belly: [35, 30, 75], f: { pattern: 'stripes' } }),
-    ] },
+    ].map((x) => ({ ...x, cloth: [[0, 70, 45], [220, 60, 45], [130, 50, 35], [45, 85, 55], [300, 50, 50]] as HSL[] })) },
   { id: 'fox', label: 'Fox', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'ears', limbs: 'socks' },
+    f: { tex: 'fur', eyes: 'dot', face: 'fox', head: 'foxEars', limbs: 'socks' },
     variants: [v('red', [25, 80, 50], { belly: [0, 0, 95], alt: [0, 0, 14] }), v('snow', [0, 0, 94], { belly: [0, 0, 98], alt: [30, 15, 40] })] },
   { id: 'panda', label: 'Panda', group: 'animals',
     f: { tex: 'fur', eyes: 'patch', snout: 'muzzle', head: 'ears', limbs: 'dark' },
@@ -303,8 +327,8 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'ears', limbs: 'paws' },
     variants: [v('polar', [45, 20, 92], { belly: [45, 20, 96], accent: [45, 20, 92] })] },
   { id: 'goat', label: 'Goat', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', head: 'horns', chin: 'beard', limbs: 'hooves' },
-    variants: [v('goat', [40, 10, 90], { belly: [40, 10, 95], accent: [35, 15, 65] })] },
+    f: { tex: 'fur', eyes: 'dot', face: 'goat', head: 'horns', limbs: 'hooves' },
+    variants: [v('goat', [40, 10, 90], { belly: [40, 10, 95], accent: [35, 15, 65], eye: [45, 75, 50] })] },
   { id: 'bee', label: 'Bee', group: 'animals',
     f: { tex: 'fur', pattern: 'stripes', eyes: 'compound', head: 'antennae', back: 'wings', limbs: 'same' },
     variants: [v('bee', [45, 90, 55], { alt: [25, 45, 18], accent: [25, 40, 15] }), v('pollinated', [45, 90, 55], { alt: [25, 45, 18], accent: [25, 40, 15], f: { glowSpots: 0.05 }, glow: [50, 90, 75] })] },
@@ -319,10 +343,10 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'fur', eyes: 'dot', mouth: 'fangs', head: 'ears', back: 'wings', limbs: 'claws' },
     variants: [v('bat', [25, 30, 25], { alt: [25, 25, 16], accent: [25, 30, 25] })] },
   { id: 'armadillo', label: 'Armadillo', group: 'animals',
-    f: { tex: 'scales', eyes: 'dot', snout: 'muzzle', head: 'ears', back: 'shell', limbs: 'claws' },
+    f: { tex: 'scales', eyes: 'dot', face: 'armadillo', head: 'ears', back: 'shell', limbs: 'claws' },
     variants: [v('armadillo', [12, 35, 55], { alt: [10, 40, 42], belly: [15, 45, 72], accent: [12, 35, 55] })] },
   { id: 'sniffer', label: 'Sniffer', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', snout: 'muzzle', back: 'moss', limbs: 'claws' },
+    f: { tex: 'fur', eyes: 'dot', face: 'sniffer', back: 'moss', limbs: 'claws' },
     variants: [v('sniffer', [8, 55, 38], { alt: [100, 40, 33], belly: [75, 45, 45] })] },
 
   // ----- Villagers & golems -----
@@ -501,6 +525,22 @@ export function renderBeast(paint: BoxPainter, b: BeastSpec, seed: number) {
     const { x, y } = p;
     const m = mx(x);
 
+    if (f.face) {
+      const bright = base[0] + base[1] + base[2] > 420;
+      switch (FACES[f.face][y][x]) {
+        case 'd': return flat(scale(base, bright ? 0.82 : 0.7));
+        case 'l': return flat(mottle(belly, x, y, sd, 0.04));
+        case 'e': return flat(eye);
+        case 'k': return flat(hsl(0, 0, 8));
+        case 'w': return flat(WHITE);
+        case 'p': return flat(hsl(350, 55, 72));
+        case 'W': return flat(bright ? hsl(0, 0, 30) : hsl(0, 0, 88));
+        case 'B': if (b.id === 'horse' && shapeA) return flat(mix(WHITE, base, 0.1)); break;
+      }
+      if (glowAt(B.head, p)) return flat(glow);
+      return skin(B.head, p);
+    }
+
     // eyes
     switch (f.eyes) {
       case 'dot': if (y === ey && m === (shapeA ? 2 : 1)) return flat(eye); break;
@@ -625,6 +665,7 @@ export function renderBeast(paint: BoxPainter, b: BeastSpec, seed: number) {
       return flat(f.back === 'saddle' ? hsl(25, 45, 28) : f.back === 'blanket' ? cloth : alt);
     }
     if ((fc === 'right' || fc === 'left') && f.back === 'blanket' && y <= 3) return flat(y === 3 ? cloth2 : cloth);
+    if (f.collar && isSide(p) && y === 0) return flat(fc === 'front' && (x === 3 || x === 4) ? hsl(45, 15, 75) : cloth);
     if (fc === 'front' && f.belly && x >= 2 && x <= 5 && y >= 1 && y <= 10) return flat(mottle(belly, x, y, sd, 0.04));
     if (glowAt(B.body, p)) return flat(glow);
     return skin(B.body, p);
@@ -695,12 +736,32 @@ export function renderBeast(paint: BoxPainter, b: BeastSpec, seed: number) {
           if (fc === 'top' && m <= 1 && y >= 6) return flat(base);
           if ((fc === 'right' || fc === 'left') && p.fd <= 1 && y <= 1) return flat(scale(base, 0.9));
           return null;
-        case 'longEars':
-          if (fc === 'front' && m === 1 && y <= 2) return flat(y >= 1 ? mix(accent, hsl(350, 50, 75), 0.4) : accent);
-          if (fc === 'front' && m === 0 && y <= 2) return flat(accent);
-          if (fc === 'top' && m <= 1 && y >= 5) return flat(accent);
-          if ((fc === 'right' || fc === 'left') && p.fd <= 1 && y <= 2) return flat(scale(accent, 0.9));
+        case 'pointyEars':
+        case 'foxEars': {
+          const fox = hx === 'foxEars';
+          const ear = scale(base, 0.85);
+          if (fc === 'front') {
+            if (y === 0 && m === 0) return flat(fox ? hsl(0, 0, 10) : ear);
+            if (y === 1 && m === 0) return flat(ear);
+            if (y === 1 && m === 1) return flat(hsl(350, 45, 70));
+            if (fox && y === 2 && m <= 1) return flat(ear);
+            return null;
+          }
+          if (fc === 'top' && m === 0 && y >= 6) return flat(fox && y === 7 ? hsl(0, 0, 10) : ear);
+          if ((fc === 'right' || fc === 'left') && p.fd === 0 && y <= (fox ? 2 : 1)) return flat(ear);
           return null;
+        }
+        case 'longEars': {
+          // tall, narrow ears set in from the corners: an outer fur column and a pink inner column
+          const fur = scale(accent, 0.88);
+          if (fc === 'front' && y <= 2) {
+            if (m === 1) return flat(fur);
+            if (m === 2 && y <= 1) return flat(b.id === 'rabbit' ? mix(accent, hsl(350, 55, 72), 0.6) : scale(accent, 0.75));
+            return null;
+          }
+          if (fc === 'top' && (m === 1 || m === 2) && y >= 5) return flat(fur);
+          return null;
+        }
         case 'antennae':
           if (fc === 'front' && y === 0 && m === 2) return flat(accent);
           if (fc === 'top' && m === 2 && (y === 6 || y === 7)) return flat(accent);
@@ -754,9 +815,9 @@ export function renderBeast(paint: BoxPainter, b: BeastSpec, seed: number) {
     }
   }
   if (f.spine) {
-    const spine = (o: Box, p: Px) => p.y % 2 === 0 && (p.x === 3 || p.x === 4) ? flat(p.x === 3 ? accent : scale(accent, 0.8)) : null;
-    paint(O.hat, (p) => (p.face === 'top' && p.y >= 1) || p.face === 'back' ? spine(O.hat, p) : null, false);
-    paint(O.jacket, (p) => (p.face === 'back' ? spine(O.jacket, p) : null), false);
+    const spine = (p: Px) => p.y % 2 === 0 && (p.x === 3 || p.x === 4) ? flat(p.x === 3 ? accent : scale(accent, 0.8)) : null;
+    paint(O.hat, (p) => (p.face === 'top' && p.y >= 1) || p.face === 'back' ? spine(p) : null, false);
+    paint(O.jacket, (p) => (p.face === 'back' ? spine(p) : null), false);
   }
   // shulker: shell on the body too
   if (f.back === 'shell' && f.head === 'shell') {
