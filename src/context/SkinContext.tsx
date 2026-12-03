@@ -84,8 +84,6 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       const current = historyRef.current.pop()!;
       redoRef.current.push(current);
       const previous = historyRef.current[historyRef.current.length - 1];
-      setSkinData(previous);
-
       const img = new Image();
       img.onload = () => {
         const ctx = canvasRef.current?.getContext('2d');
@@ -93,6 +91,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
           ctx.clearRect(0, 0, 64, 64);
           ctx.drawImage(img, 0, 0);
         }
+        setSkinData(previous);
       };
       img.src = previous;
     }
@@ -102,8 +101,6 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (redoRef.current.length > 0) {
       const next = redoRef.current.pop()!;
       historyRef.current.push(next);
-      setSkinData(next);
-
       const img = new Image();
       img.onload = () => {
         const ctx = canvasRef.current?.getContext('2d');
@@ -111,6 +108,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
           ctx.clearRect(0, 0, 64, 64);
           ctx.drawImage(img, 0, 0);
         }
+        setSkinData(next);
       };
       img.src = next;
     }

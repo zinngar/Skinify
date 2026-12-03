@@ -4,6 +4,7 @@ import { useSkin } from '../context/SkinContext';
 import { Maximize2, RotateCcw } from 'lucide-react';
 
 const SkinViewer3D: React.FC = () => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<SkinViewer | null>(null);
   const { skinData, resetCameraCount } = useSkin();
@@ -20,9 +21,21 @@ const SkinViewer3D: React.FC = () => {
       viewerRef.current.animation = new IdleAnimation();
     }
 
+    // Size the viewer to its container (sidebar on desktop, bottom sheet on mobile)
+    const container = containerRef.current;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width);
+      if (viewerRef.current && w > 0) {
+        viewerRef.current.setSize(w, Math.round(w * 1.25));
+      }
+    });
+    if (container) ro.observe(container);
+
     return () => {
+      ro.disconnect();
       if (viewerRef.current) {
         viewerRef.current.dispose();
+        viewerRef.current = null;
       }
     };
   }, []);
@@ -40,13 +53,13 @@ const SkinViewer3D: React.FC = () => {
   }, [resetCameraCount]);
 
   return (
-    <div className="relative border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden shadow-xl group">
-      <canvas ref={canvasRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+    <div ref={containerRef} className="relative border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden shadow-xl group">
+      <canvas ref={canvasRef} className="block touch-none cursor-grab active:cursor-grabbing" />
 
-      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-2 right-2 flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
         <button
           onClick={() => viewerRef.current?.resetCameraPose()}
-          className="p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
+          className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
           title="Reset Camera"
         >
           <RotateCcw size={14} />
