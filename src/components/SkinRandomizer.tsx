@@ -1,29 +1,39 @@
 import React from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { MOB_KINDS, SCIFI_KINDS, FANTASY_KINDS, kindOf, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
+import { ALL_MOBS, MOB_GROUPS, SCIFI_KINDS, FANTASY_KINDS, isCreature, isMobKind, kindOf, mobLabel, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
 
 const LABELS: Record<string, string> = {
   human: 'Human', mob: 'Any mob', scifi: 'Any sci-fi', fantasy: 'Any fantasy', any: 'Surprise me',
-  zombie: 'Zombie', skeleton: 'Skeleton', creeper: 'Creeper', enderman: 'Enderman', spider: 'Spider',
   astronaut: 'Astronaut', cyborg: 'Cyborg', robot: 'Robot', alien: 'Alien',
   knight: 'Knight', wizard: 'Wizard', ninja: 'Ninja',
+  ...Object.fromEntries(MOB_GROUPS.map((g) => [`mob:${g.id}`, g.label])),
 };
+const label = (t: Theme) => LABELS[t] ?? mobLabel(t) ?? t;
 
 const CATEGORIES: { id: string; label: string; group: Theme; kinds: Theme[] }[] = [
   { id: 'human', label: 'Human', group: 'human', kinds: [] },
-  { id: 'mob', label: 'Mobs', group: 'mob', kinds: MOB_KINDS },
+  { id: 'mob', label: 'Mobs', group: 'mob', kinds: MOB_GROUPS.map((g) => `mob:${g.id}`) },
   { id: 'scifi', label: 'Sci-fi', group: 'scifi', kinds: SCIFI_KINDS },
   { id: 'fantasy', label: 'Fantasy', group: 'fantasy', kinds: FANTASY_KINDS },
   { id: 'any', label: 'Surprise me', group: 'any', kinds: [] },
 ];
-const categoryOf = (t: Theme) => CATEGORIES.find((c) => c.group === t || c.kinds.includes(t))!;
+const categoryOf = (t: Theme) =>
+  CATEGORIES.find((c) => c.group === t || c.kinds.includes(t)) ?? (isMobKind(t) ? CATEGORIES[1] : CATEGORIES[0]);
+
+/** What the big button says: "Random cow", "Random nether mob", "Random sci-fi"... */
+const buttonText = (t: Theme) => {
+  if (t === 'human') return 'Random skin';
+  if (t === 'any') return 'Surprise me';
+  if (t === 'mob') return 'Random mob';
+  if (t.startsWith('mob:')) return t === 'mob:villagers' ? 'Random villager or golem' : t === 'mob:bosses' ? 'Random boss' : `Random ${label(t).toLowerCase()} mob`;
+  return `Random ${label(t).replace('Any ', '').toLowerCase()}`;
+};
 
 const ICONS: Record<RerollPart, typeof User> = { all: Dices, skin: User, hair: Scissors, face: Smile, outfit: Shirt, colors: Palette };
 
 /** Button labels depend on what kind of skin it is. */
-const partLabel = (part: RerollPart, kind: Theme): { label: string; icon: typeof User } => {
-  const plainMob = (MOB_KINDS as Theme[]).includes(kind) && kind !== 'zombie';
+const partLabel = (part: RerollPart, kind: Theme, plainMob: boolean): { label: string; icon: typeof User } => {
   if (plainMob && part === 'face') return { label: 'Eyes', icon: Eye };
   if (plainMob && part === 'outfit') return { label: 'Variant', icon: Sparkles };
   if (kind === 'robot' && part === 'face') return { label: 'Face', icon: Cpu };
@@ -43,7 +53,9 @@ const SkinRandomizer: React.FC = () => {
   const category = categoryOf(theme);
   const kind: Theme = randomSpec ? kindOf(randomSpec) : 'human';
   const parts: RerollPart[] = randomSpec ? rerollsFor(randomSpec) : ['skin', 'hair', 'face', 'outfit', 'colors'];
-  const lockedNames = locks.map((p) => partLabel(p, kind).label.toLowerCase());
+  const creature = isCreature(randomSpec);
+  const lockedNames = locks.map((p) => partLabel(p, kind, creature).label.toLowerCase());
+  const mobPicked = isMobKind(theme);
   const allLocked = !!randomSpec && parts.every((p) => locks.includes(p));
 
   return (
@@ -57,6 +69,23 @@ const SkinRandomizer: React.FC = () => {
             </button>
           ))}
         </div>
+        {category.id === 'mob' && (
+          <select
+            aria-label="Pick a mob"
+            value={mobPicked ? theme : ''}
+            onChange={(e) => setTheme(e.target.value || 'mob')}
+            className={`w-full px-2 py-1.5 lg:py-1 rounded-md text-base lg:text-[11px] font-medium border outline-none ${
+              mobPicked ? 'bg-zinc-200 text-zinc-900 border-zinc-200' : 'bg-zinc-800 text-zinc-300 border-zinc-700'
+            }`}
+          >
+            <option value="">Pick a mob… ({ALL_MOBS.length})</option>
+            {MOB_GROUPS.map((g) => (
+              <optgroup key={g.id} label={g.label}>
+                {ALL_MOBS.filter((m) => m.group === g.id).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        )}
         {category.kinds.length > 0 && (
           <div className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-0.5 lg:flex-wrap lg:overflow-visible" role="radiogroup" aria-label="Theme">
             {[category.group, ...category.kinds].map((t) => (
@@ -69,7 +98,7 @@ const SkinRandomizer: React.FC = () => {
                   theme === t ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
                 }`}
               >
-                {LABELS[t]}
+                {label(t)}
               </button>
             ))}
           </div>
@@ -84,7 +113,7 @@ const SkinRandomizer: React.FC = () => {
           className="disabled:opacity-40 disabled:pointer-events-none flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white text-sm font-bold shadow-lg shadow-indigo-900/30 transition-all"
         >
           <Dices size={18} />
-          {theme === 'human' ? 'Random skin' : theme === 'any' ? 'Surprise me' : `Random ${LABELS[theme].replace('Any ', '').toLowerCase()}`}
+          {buttonText(theme)}
         </button>
         <label className="flex items-center gap-1.5 px-2 py-2 text-[11px] font-semibold text-zinc-400 cursor-pointer select-none" title="Allow fantasy skin tones and bright colors">
           <input type="checkbox" checked={wildColors} onChange={(e) => setWildColors(e.target.checked)} className="w-4 h-4 accent-fuchsia-500" />
@@ -103,7 +132,7 @@ const SkinRandomizer: React.FC = () => {
         </p>
         <div className={`grid gap-1 ${parts.length >= 5 ? 'grid-cols-5' : parts.length === 4 ? 'grid-cols-4' : parts.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {parts.map((part) => {
-            const { label, icon: Icon } = partLabel(part, kind);
+            const { label, icon: Icon } = partLabel(part, kind, creature);
             const locked = locks.includes(part);
             return (
               <div key={part} className={`relative rounded-lg border ${locked ? 'border-amber-500/70 bg-amber-500/10' : 'border-transparent'}`}>

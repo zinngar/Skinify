@@ -21,6 +21,8 @@ import {
 } from './skinCostumes.ts';
 export { SCIFI_KINDS, FANTASY_KINDS };
 export type { CostumeKind };
+import { MOB_DEFS, MOB_DEF_MAP, beastRerolls, genBeast, genBeastColors, genBeastEyes, genBeastVariant, renderBeast, type BeastSpec, type MobGroup } from './skinBeasts.ts';
+export type { MobGroup };
 
 // ---------------------------------------------------------------------------
 // Palettes
@@ -54,12 +56,48 @@ export type TopStyle = 'tshirt' | 'longsleeve' | 'hoodie' | 'jacket' | 'stripes'
 export type BottomStyle = 'jeans' | 'pants' | 'shorts';
 
 export type MobKind = 'zombie' | 'skeleton' | 'creeper' | 'enderman' | 'spider';
-/** A specific kind, or a group to pick from ('mob', 'scifi', 'fantasy', or 'any' for everything). */
-export type Theme = 'human' | 'mob' | 'scifi' | 'fantasy' | 'any' | MobKind | CostumeKind;
+/**
+ * A specific kind ('human', a mob id such as 'cow', a costume such as 'robot') or a group to pick
+ * from: 'mob', 'mob:<group>' (e.g. 'mob:nether'), 'scifi', 'fantasy', or 'any' for everything.
+ */
+export type Theme = string;
 export const MOB_KINDS: MobKind[] = ['zombie', 'skeleton', 'creeper', 'enderman', 'spider'];
+
+export interface MobEntry { id: string; label: string; group: MobGroup }
+
+/** Hand-made mobs, plus their relatives that share a renderer with a fixed variant. */
+const BESPOKE: (MobEntry & { kind: MobKind; variants: Record<string, number> })[] = [
+  { id: 'zombie', label: 'Zombie', group: 'hostile', kind: 'zombie', variants: { classic: 1 } },
+  { id: 'husk', label: 'Husk', group: 'hostile', kind: 'zombie', variants: { husk: 1 } },
+  { id: 'drowned', label: 'Drowned', group: 'hostile', kind: 'zombie', variants: { drowned: 1 } },
+  { id: 'skeleton', label: 'Skeleton', group: 'hostile', kind: 'skeleton', variants: { bone: 1 } },
+  { id: 'stray', label: 'Stray', group: 'hostile', kind: 'skeleton', variants: { stray: 1 } },
+  { id: 'bogged', label: 'Bogged', group: 'hostile', kind: 'skeleton', variants: { bogged: 1 } },
+  { id: 'creeper', label: 'Creeper', group: 'hostile', kind: 'creeper', variants: { classic: 60, mossy: 25, charged: 15 } },
+  { id: 'spider', label: 'Spider', group: 'hostile', kind: 'spider', variants: { classic: 60, marked: 40 } },
+  { id: 'cave_spider', label: 'Cave spider', group: 'hostile', kind: 'spider', variants: { classic: 60, marked: 40 } },
+  { id: 'wither_skeleton', label: 'Wither skeleton', group: 'nether', kind: 'skeleton', variants: { wither: 1 } },
+  { id: 'enderman', label: 'Enderman', group: 'end', kind: 'enderman', variants: { classic: 65, suit: 35 } },
+];
+const BESPOKE_MAP = Object.fromEntries(BESPOKE.map((m) => [m.id, m]));
+
+export const MOB_GROUPS: { id: MobGroup; label: string }[] = [
+  { id: 'hostile', label: 'Hostile' }, { id: 'nether', label: 'Nether' }, { id: 'end', label: 'End' },
+  { id: 'aquatic', label: 'Aquatic' }, { id: 'animals', label: 'Animals' }, { id: 'villagers', label: 'Villagers & golems' },
+  { id: 'bosses', label: 'Bosses' },
+];
+/** Every mob, grouped in picker order. */
+export const ALL_MOBS: MobEntry[] = MOB_GROUPS.flatMap((g) =>
+  [...BESPOKE, ...MOB_DEFS].filter((m) => m.group === g.id).map(({ id, label, group }) => ({ id, label, group })));
+const MOB_ENTRY_MAP: Record<string, MobEntry> = Object.fromEntries(ALL_MOBS.map((m) => [m.id, m]));
+export const isMobKind = (k: string) => k in MOB_ENTRY_MAP;
+export const mobLabel = (k: string) => MOB_ENTRY_MAP[k]?.label;
+const mobId = (mob: MobSpec) => mob.alias ?? mob.kind;
 
 export interface MobSpec {
   kind: MobKind;
+  /** The mob this is shown as, when it differs from the renderer kind (e.g. 'husk' for a zombie). */
+  alias?: string;
   /** Flavor within the kind, e.g. zombie: classic/drowned/husk; skeleton: bone/wither/stray. */
   variant: string;
   base: RGB;
@@ -76,6 +114,7 @@ export interface MobSpec {
 export interface SkinSpec {
   seed: number;
   mob?: MobSpec;
+  beast?: BeastSpec;
   costume?: CostumeSpec;
   skin: RGB;
   hair: { style: HairStyle; color: RGB; flip: boolean };
@@ -170,7 +209,7 @@ const rotClothes = (o: SkinSpec['outfit']) => {
 const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) => {
   const mob = spec.mob!;
   if (parts.skin) {
-    mob.variant = weighted(rng, ZOMBIE_VARIANTS);
+    mob.variant = weighted(rng, BESPOKE_MAP[mobId(mob)]?.variants ?? ZOMBIE_VARIANTS);
     const hue = wild ? randInt(rng, 0, 359) : null;
     spec.skin = mob.variant === 'drowned' ? jitter(rng, hue ?? 178, 38, 44)
       : mob.variant === 'husk' ? jitter(rng, hue ?? 40, 32, 55)
@@ -204,6 +243,7 @@ const genMobPalette = (rng: Rng, wild: boolean, mob: MobSpec) => {
     case 'skeleton':
       if (mob.variant === 'wither') { mob.base = jitter(rng, hue ?? 0, 4, 22, 10, 4, 4); mob.alt = scale(mob.base, 0.55); }
       else if (mob.variant === 'stray') { mob.base = jitter(rng, hue ?? 200, 16, 74); mob.alt = jitter(rng, hue ?? 205, 20, 38); }
+      else if (mob.variant === 'bogged') { mob.base = jitter(rng, hue ?? 70, 22, 64, 6, 6, 4); mob.alt = jitter(rng, hue ?? 95, 35, 26); }
       else { mob.base = jitter(rng, hue ?? 45, 14, 82, 6, 6, 4); mob.alt = scale(mob.base, 0.4); }
       mob.eye = rng() < 0.35 ? pick(rng, [hex('#e04040'), hex('#40c0ff'), hex('#f0d040')]) : scale(mob.base, 0.18);
       break;
@@ -218,8 +258,13 @@ const genMobPalette = (rng: Rng, wild: boolean, mob: MobSpec) => {
       mob.eye = pick(rng, [hsl(300, 90, 60), hsl(300, 90, 60), hsl(130, 80, 55), hsl(0, 85, 55), hsl(185, 85, 55), hsl(45, 90, 55)]);
       break;
     case 'spider':
-      mob.base = jitter(rng, hue ?? 22, 22, 18, 8, 6, 4);
-      mob.alt = jitter(rng, hue ?? 25, 20, 32);
+      if (mob.alias === 'cave_spider') {
+        mob.base = jitter(rng, hue ?? 192, 55, 20, 8, 6, 3);
+        mob.alt = jitter(rng, hue ?? 188, 45, 32);
+      } else {
+        mob.base = jitter(rng, hue ?? 22, 22, 18, 8, 6, 4);
+        mob.alt = jitter(rng, hue ?? 25, 20, 32);
+      }
       mob.eye = pick(rng, [hex('#d4202a'), hex('#d4202a'), hex('#b030d0'), hex('#30d040'), hex('#f0a020')]);
       break;
     case 'zombie':
@@ -227,12 +272,6 @@ const genMobPalette = (rng: Rng, wild: boolean, mob: MobSpec) => {
   }
 };
 
-const MOB_VARIANTS: Record<Exclude<MobKind, 'zombie'>, Record<string, number>> = {
-  skeleton: { bone: 55, wither: 25, stray: 20 },
-  creeper: { classic: 60, mossy: 25, charged: 15 },
-  enderman: { classic: 65, suit: 35 },
-  spider: { classic: 60, marked: 40 },
-};
 
 const genMobExtras = (rng: Rng, mob: MobSpec) => {
   mob.pattern = randInt(rng, 0, 2);
@@ -243,17 +282,22 @@ const genMobExtras = (rng: Rng, mob: MobSpec) => {
   };
 };
 
-const genMob = (rng: Rng, wild: boolean, kind: MobKind, seed: number): SkinSpec => {
-  // Start from a human spec so zombies can wear clothes; other kinds only use `mob`.
+const genMob = (rng: Rng, wild: boolean, id: string, seed: number): SkinSpec => {
+  // Start from a human spec so zombies can wear clothes; other kinds only use `mob` / `beast`.
   const skin = genSkin(rng, false);
   const hair = genHair(rng, false, skin);
   const spec: SkinSpec = { seed, skin, hair, face: genFace(rng, false, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
-  const mob: MobSpec = { kind, variant: 'classic', base: skin, alt: skin, eye: skin, pattern: 0, extra: { helmet: null, flag: false, flag2: false }, tear: 0 };
+  if (MOB_DEF_MAP[id]) {
+    spec.beast = genBeast(rng, wild, id);
+    return spec;
+  }
+  const kind = BESPOKE_MAP[id].kind;
+  const mob: MobSpec = { kind, alias: id, variant: 'classic', base: skin, alt: skin, eye: skin, pattern: 0, extra: { helmet: null, flag: false, flag2: false }, tear: 0 };
   spec.mob = mob;
   if (kind === 'zombie') {
     zombify(rng, wild, spec, { skin: true, hair: true, face: true, outfit: true });
   } else {
-    mob.variant = weighted(rng, MOB_VARIANTS[kind as Exclude<MobKind, 'zombie'>]);
+    mob.variant = weighted(rng, BESPOKE_MAP[id].variants);
     genMobPalette(rng, wild, mob);
     genMobExtras(rng, mob);
   }
@@ -264,33 +308,39 @@ const genMob = (rng: Rng, wild: boolean, kind: MobKind, seed: number): SkinSpec 
 export const rerollsFor = (spec: SkinSpec | null): RerollPart[] => {
   if (!spec) return [];
   if (spec.costume) return costumeRerolls(spec.costume, spec.hair.style !== 'bald' || spec.costume.kind !== 'alien');
+  if (spec.beast) return beastRerolls(spec.beast);
   if (!spec.mob || spec.mob.kind === 'zombie') return ['skin', 'hair', 'face', 'outfit', 'colors'];
   return ['face', 'outfit', 'colors'];
 };
 
-type Kind = { mob?: MobKind; costume?: CostumeKind };
-const ALL_KINDS: Kind[] = [
-  {}, {}, ...MOB_KINDS.map((mob) => ({ mob })), ...[...SCIFI_KINDS, ...FANTASY_KINDS].map((costume) => ({ costume })),
-];
+type Kind = { mob?: string; costume?: CostumeKind };
 const resolveTheme = (rng: Rng, theme: Theme): Kind => {
+  if (theme.startsWith('mob:')) return { mob: pick(rng, ALL_MOBS.filter((m) => m.group === theme.slice(4))).id };
   switch (theme) {
     case 'human': return {};
-    case 'mob': return { mob: pick(rng, MOB_KINDS) };
+    case 'mob': return { mob: pick(rng, ALL_MOBS).id };
     case 'scifi': return { costume: pick(rng, SCIFI_KINDS) };
     case 'fantasy': return { costume: pick(rng, FANTASY_KINDS) };
-    case 'any': return pick(rng, ALL_KINDS);
-    default: return (MOB_KINDS as string[]).includes(theme) ? { mob: theme as MobKind } : { costume: theme as CostumeKind };
+    case 'any': return resolveTheme(rng, weighted(rng, { human: 30, mob: 40, scifi: 15, fantasy: 15 }));
+    default:
+      if (isMobKind(theme)) return { mob: theme };
+      if ((SCIFI_KINDS as string[]).includes(theme) || (FANTASY_KINDS as string[]).includes(theme)) return { costume: theme as CostumeKind };
+      return {};
   }
 };
 
-/** The specific kind of a spec, as a theme id ('human', 'zombie', 'robot', ...). */
-export const kindOf = (spec: SkinSpec): Theme => spec.costume?.kind ?? spec.mob?.kind ?? 'human';
+/** The specific kind of a spec, as a theme id ('human', 'zombie', 'cow', 'robot', ...). */
+export const kindOf = (spec: SkinSpec): Theme => spec.costume?.kind ?? spec.beast?.id ?? (spec.mob ? mobId(spec.mob) : 'human');
+
+/** True for mobs whose re-roll buttons are eyes/variant/colors (everything but the zombie family). */
+export const isCreature = (spec: SkinSpec | null) => !!spec && (!!spec.beast || (!!spec.mob && spec.mob.kind !== 'zombie'));
 
 /** Does picking `theme` allow keeping the kind of `spec`? (Used so locks survive "Any …" themes.) */
 export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
   const k = kindOf(spec);
   if (theme === k || theme === 'any') return true;
-  if (theme === 'mob') return (MOB_KINDS as string[]).includes(k);
+  if (theme === 'mob') return isMobKind(k);
+  if (theme.startsWith('mob:')) return MOB_ENTRY_MAP[k]?.group === theme.slice(4);
   if (theme === 'scifi') return (SCIFI_KINDS as string[]).includes(k);
   if (theme === 'fantasy') return (FANTASY_KINDS as string[]).includes(k);
   return false;
@@ -333,6 +383,17 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
     return spec;
   }
 
+  if (spec.beast) {
+    const b = spec.beast;
+    if (part === 'face') genBeastEyes(rng, b);
+    else if (part === 'outfit') {
+      const before = b.variant;
+      for (let i = 0; i < 4 && b.variant === before; i++) genBeastVariant(rng, b);
+      genBeastColors(rng, wild, b);
+    } else genBeastColors(rng, wild, b);
+    return spec;
+  }
+
   if (spec.mob && spec.mob.kind !== 'zombie') {
     const mob = spec.mob;
     if (part === 'face') {
@@ -344,7 +405,7 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
         mob.base = b0; mob.alt = a0;
       }
     } else if (part === 'outfit') {
-      mob.variant = weighted(rng, MOB_VARIANTS[mob.kind as Exclude<MobKind, 'zombie'>]);
+      mob.variant = weighted(rng, BESPOKE_MAP[mobId(mob)]?.variants ?? { [mob.variant]: 1 });
       const keep = mob.pattern;
       genMobExtras(rng, mob);
       mob.pattern = keep;
@@ -416,6 +477,11 @@ const HAIR_SHAPES: Record<HairStyle, { F: number[]; S: number[]; B: number }> = 
 
 /** Render a spec to RGBA pixels (64 * 64 * 4). */
 export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
+  if (spec.beast) {
+    const out = new Uint8ClampedArray(64 * 64 * 4);
+    renderBeast(createPainter(out, makeRng(spec.seed ^ 0x51ed2701)), spec.beast, spec.seed);
+    return out;
+  }
   if (spec.mob && spec.mob.kind !== 'zombie') return renderMob(spec, spec.mob);
   if (spec.costume?.kind === 'robot') {
     const out = new Uint8ClampedArray(64 * 64 * 4);
@@ -698,7 +764,14 @@ function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
 
     case 'skeleton': {
       const gap = mob.variant === 'wither' ? scale(base, 0.45) : alt;
-      const bone = (b: Box, p: Px, c = base) => mot(b, p, c, 0.06);
+      const bogged = mob.variant === 'bogged';
+      const bone = (b: Box, p: Px, c = base): Paint => {
+        if (bogged) {
+          const [x, y] = at(b, p.face, p.x, p.y);
+          if (hash(x >> 1, y, sd + 21) < 0.16) return { c: mottle(alt, x, y, sd, 0.1), m: 'flat' }; // moss
+        }
+        return mot(b, p, c, 0.06);
+      };
       paintBox(B.head, (p) => {
         if (p.face === 'front') {
           const { x, y } = p;
@@ -744,6 +817,20 @@ function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
         robe(OVERLAY_BOXES.jacket, 11);
         robe(OVERLAY_BOXES.rightPants, 6);
         robe(OVERLAY_BOXES.leftPants, 6);
+      }
+      if (bogged && !mob.extra.helmet) {
+        // mushrooms growing on the head
+        const caps: [number, number, RGB][] = mob.extra.flag
+          ? [[2, 2, hex('#c0302a')], [5, 5, hex('#8a5a3a')]] : [[5, 2, hex('#8a5a3a')], [2, 5, hex('#c0302a')]];
+        paintBox(OVERLAY_BOXES.hat, (p) => {
+          if (p.face !== 'top') return null;
+          for (const [cx, cy, c] of caps) {
+            if (p.x === cx && p.y === cy) return { c, m: 'flat' };
+            if (p.x === cx + 1 && p.y === cy) return { c: scale(c, 0.8), m: 'flat' };
+            if (p.x === cx && p.y === cy + 1 && c[0] > 150) return { c: WHITE, m: 'flat' };
+          }
+          return null;
+        }, false);
       }
       if (mob.extra.helmet) {
         const hc = mob.extra.helmet;
@@ -840,6 +927,11 @@ function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
 
 /** Copy every color that the 'colors' re-roll would change from `from` onto `spec`. */
 const restoreColors = (spec: SkinSpec, from: SkinSpec) => {
+  if (spec.beast && from.beast) {
+    const f = from.beast;
+    Object.assign(spec.beast, { base: f.base, alt: f.alt, belly: f.belly, accent: f.accent, glow: f.glow, cloth: f.cloth, cloth2: f.cloth2 });
+    return;
+  }
   if (spec.mob && spec.mob.kind !== 'zombie' && from.mob) {
     spec.mob.base = from.mob.base;
     spec.mob.alt = from.mob.alt;
@@ -855,6 +947,7 @@ const restoreColors = (spec: SkinSpec, from: SkinSpec) => {
 
 /** Contrast problems that can appear when locked and new parts are combined. */
 const qualityProblems = (spec: SkinSpec): string[] => {
+  if (spec.beast) return [];
   if (spec.mob && spec.mob.kind !== 'zombie') return [];
   if (spec.costume?.kind === 'robot') return [];
   const p: string[] = [];
