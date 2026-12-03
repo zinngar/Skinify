@@ -8,9 +8,18 @@ import {
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
 
-export type CostumeKind = 'astronaut' | 'cyborg' | 'robot' | 'alien' | 'knight' | 'wizard' | 'ninja';
+import { POP_GROUPS, POP_VARIANTS, adaptPopHuman, genPopColors, isPopKind, paintPopCostume, popRerolls, type PopKind } from './skinPop.ts';
+
+export type CostumeKind = 'astronaut' | 'cyborg' | 'robot' | 'alien' | 'knight' | 'wizard' | 'ninja' | PopKind;
 export const SCIFI_KINDS: CostumeKind[] = ['astronaut', 'cyborg', 'robot', 'alien'];
 export const FANTASY_KINDS: CostumeKind[] = ['knight', 'wizard', 'ninja'];
+
+/** Costume categories, in picker order. */
+export const COSTUME_GROUPS: { id: string; label: string; kinds: CostumeKind[] }[] = [
+  { id: 'scifi', label: 'Sci-fi', kinds: SCIFI_KINDS },
+  { id: 'fantasy', label: 'Fantasy', kinds: FANTASY_KINDS },
+  ...POP_GROUPS,
+];
 
 export interface CostumeSpec {
   kind: CostumeKind;
@@ -52,6 +61,7 @@ const randomHue = (rng: Rng, s: number, l: number) => hsl(randInt(rng, 0, 359), 
 /** New colors for a costume (keeps kind/variant/flags). */
 export function genCostumeColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: RGB) {
   const k = c.kind;
+  if (isPopKind(k)) return genPopColors(rng, wild, c, skin);
   if (k === 'astronaut') {
     c.main = wild ? randomHue(rng, 55, 60) : pick(rng, SUITS);
     c.alt = pickDistinct(() => pick(rng, [hex('#5a5f69'), hex('#3d4048'), hex('#9aa0a8'), hex('#e06a2a'), hex('#2d3a5e')]), [c.main], 90);
@@ -92,6 +102,7 @@ export function genCostumeColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: 
 }
 
 const VARIANTS: Record<CostumeKind, Record<string, number>> = {
+  ...POP_VARIANTS,
   astronaut: { suit: 100 },
   cyborg: { tech: 100 },
   robot: { steel: 40, white: 30, gold: 15, rusty: 15 },
@@ -111,6 +122,7 @@ export function genCostumeStyle(rng: Rng, c: CostumeSpec) {
 
 /** Face/hair tweaks a costume needs (alien eyes, wizard beard, no sunglasses under helmets, ...). */
 export function adaptHuman(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
+  if (isPopKind(kind)) return adaptPopHuman(rng, wild, kind, h, parts);
   if (kind === 'alien') {
     if (parts.skin) h.skin = wild ? randomHue(rng, 45, 60) : pick(rng, ALIEN_SKIN);
     if (parts.hair && rng() < 0.75) h.hair.style = 'bald';
@@ -146,6 +158,7 @@ export function genCostume(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanL
 
 /** Re-roll buttons that visibly change something for this costume. */
 export function costumeRerolls(c: CostumeSpec, hairVisible: boolean): ('skin' | 'hair' | 'face' | 'outfit' | 'colors')[] {
+  if (isPopKind(c.kind)) return popRerolls(c);
   switch (c.kind) {
     case 'robot': return ['face', 'outfit', 'colors'];
     case 'astronaut': return c.flag ? ['outfit', 'colors'] : ['skin', 'face', 'outfit', 'colors'];
@@ -409,6 +422,8 @@ export function paintCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, se
 
     case 'robot':
       break;
+    default:
+      paintPopCostume(paint, c, h, seed);
   }
 }
 
