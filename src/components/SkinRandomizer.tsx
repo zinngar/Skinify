@@ -1,7 +1,7 @@
 import React from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { ALL_MOBS, MOB_GROUPS, SCIFI_KINDS, FANTASY_KINDS, isCreature, isMobKind, kindOf, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
+import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
 import { themeLabel as label } from '../lib/themeLabels';
 import MixMatch from './MixMatch';
 
@@ -9,8 +9,7 @@ import MixMatch from './MixMatch';
 const CATEGORIES: { id: string; label: string; group: Theme; kinds: Theme[] }[] = [
   { id: 'human', label: 'Human', group: 'human', kinds: [] },
   { id: 'mob', label: 'Mobs', group: 'mob', kinds: MOB_GROUPS.map((g) => `mob:${g.id}`) },
-  { id: 'scifi', label: 'Sci-fi', group: 'scifi', kinds: SCIFI_KINDS },
-  { id: 'fantasy', label: 'Fantasy', group: 'fantasy', kinds: FANTASY_KINDS },
+  ...COSTUME_GROUPS.map((g) => ({ id: g.id, label: g.label, group: g.id as Theme, kinds: g.kinds as Theme[] })),
   { id: 'any', label: 'Surprise me', group: 'any', kinds: [] },
 ];
 const categoryOf = (t: Theme) =>
@@ -22,6 +21,7 @@ const buttonText = (t: Theme) => {
   if (t === 'any') return 'Surprise me';
   if (t === 'mob') return 'Random mob';
   if (t.startsWith('mob:')) return t === 'mob:villagers' ? 'Random villager or golem' : t === 'mob:bosses' ? 'Random boss' : `Random ${label(t).toLowerCase()} mob`;
+  if (t === 'spooky') return 'Random spooky skin';
   return `Random ${label(t).replace('Any ', '').toLowerCase()}`;
 };
 
@@ -33,7 +33,7 @@ const partLabel = (part: RerollPart, kind: Theme, plainMob: boolean): { label: s
   if (plainMob && part === 'outfit') return { label: 'Variant', icon: Sparkles };
   if (kind === 'robot' && part === 'face') return { label: 'Face', icon: Cpu };
   if (kind === 'robot' && part === 'outfit') return { label: 'Model', icon: Sparkles };
-  if ([...SCIFI_KINDS, ...FANTASY_KINDS].includes(kind as never) && part === 'outfit') return { label: 'Costume', icon: Shirt };
+  if (COSTUME_GROUPS.some((g) => (g.kinds as Theme[]).includes(kind)) && part === 'outfit') return { label: 'Costume', icon: Shirt };
   const base = { skin: 'Skin tone', hair: 'Hair', face: 'Face', outfit: 'Outfit', colors: 'Colors', all: 'All' }[part];
   return { label: base, icon: ICONS[part] };
 };

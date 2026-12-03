@@ -16,10 +16,11 @@ import {
 export { makeRng, colorDistance, BASE_BOXES, OVERLAY_BOXES, faceRect, validateSkin };
 export type { RGB, Rng };
 import {
-  FANTASY_KINDS, SCIFI_KINDS, adaptHuman, costumeRerolls, genCostume, genCostumeColors, genCostumeStyle, paintCostume, renderRobot,
+  COSTUME_GROUPS, FANTASY_KINDS, SCIFI_KINDS, adaptHuman, costumeRerolls, genCostume, genCostumeColors, genCostumeStyle, paintCostume, renderRobot,
   type CostumeKind, type CostumeSpec,
 } from './skinCostumes.ts';
-export { SCIFI_KINDS, FANTASY_KINDS };
+export { SCIFI_KINDS, FANTASY_KINDS, COSTUME_GROUPS };
+export { POP_LABELS } from './skinPop.ts';
 export type { CostumeKind };
 import { MOB_DEFS, MOB_DEF_MAP, beastRerolls, genBeast, genBeastColors, genBeastEyes, genBeastVariant, renderBeast, type BeastSpec, type MobGroup } from './skinBeasts.ts';
 export type { MobGroup };
@@ -319,13 +320,15 @@ const resolveTheme = (rng: Rng, theme: Theme): Kind => {
   switch (theme) {
     case 'human': return {};
     case 'mob': return { mob: pick(rng, ALL_MOBS).id };
-    case 'scifi': return { costume: pick(rng, SCIFI_KINDS) };
-    case 'fantasy': return { costume: pick(rng, FANTASY_KINDS) };
-    case 'any': return resolveTheme(rng, weighted(rng, { human: 30, mob: 40, scifi: 15, fantasy: 15 }));
-    default:
+    case 'any': return resolveTheme(rng, weighted(rng, { human: 25, mob: 35, costume: 40 }));
+    case 'costume': return { costume: pick(rng, pick(rng, COSTUME_GROUPS).kinds) };
+    default: {
       if (isMobKind(theme)) return { mob: theme };
-      if ((SCIFI_KINDS as string[]).includes(theme) || (FANTASY_KINDS as string[]).includes(theme)) return { costume: theme as CostumeKind };
+      const group = COSTUME_GROUPS.find((g) => g.id === theme);
+      if (group) return { costume: pick(rng, group.kinds) };
+      if (COSTUME_GROUPS.some((g) => (g.kinds as string[]).includes(theme))) return { costume: theme as CostumeKind };
       return {};
+    }
   }
 };
 
@@ -341,8 +344,8 @@ export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
   if (theme === k || theme === 'any') return true;
   if (theme === 'mob') return isMobKind(k);
   if (theme.startsWith('mob:')) return MOB_ENTRY_MAP[k]?.group === theme.slice(4);
-  if (theme === 'scifi') return (SCIFI_KINDS as string[]).includes(k);
-  if (theme === 'fantasy') return (FANTASY_KINDS as string[]).includes(k);
+  const group = COSTUME_GROUPS.find((g) => g.id === theme);
+  if (group) return (group.kinds as string[]).includes(k);
   return false;
 };
 
