@@ -21,7 +21,7 @@ const buttonText = (t: Theme) => {
   if (t === 'any') return 'Surprise me';
   if (t === 'mob') return 'Random mob';
   if (t.startsWith('mob:')) return t === 'mob:villagers' ? 'Random villager or golem' : t === 'mob:bosses' ? 'Random boss' : `Random ${label(t).toLowerCase()} mob`;
-  if (t === 'spooky') return 'Random spooky skin';
+  if (['spooky', 'storybook', 'circus', 'outdoors'].includes(t)) return `Random ${t} skin`;
   return `Random ${label(t).replace('Any ', '').toLowerCase()}`;
 };
 
