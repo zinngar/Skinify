@@ -179,6 +179,7 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
   const { mot, coatTails } = paintKit(paint, sd);
   const front34 = (p: Px) => p.face === 'front' && (p.x === 3 || p.x === 4);
   const sideMid = (p: Px) => (p.face === 'right' || p.face === 'left') && (p.x === 1 || p.x === 2);
+  const fem = h.gender === 'female';
 
   switch (c.kind as MoreKind) {
     // ----- Storybook -----
@@ -295,7 +296,7 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
         if (p.y === 8) return front34(p) ? metal(hex('#e0b830')) : cloth(LEATHER); // belt
         return mot(B.body, p, alt, 0.05);
       });
-      paint(O.jacket, (p) => (p.face === 'front' && p.x >= 2 && p.x <= 5 && p.y <= 3 - (p.x === 2 || p.x === 5 ? 1 : 0) ? beard(O.jacket, p) : null), false); // long beard
+      if (!fem) paint(O.jacket, (p) => (p.face === 'front' && p.x >= 2 && p.x <= 5 && p.y <= 3 - (p.x === 2 || p.x === 5 ? 1 : 0) ? beard(O.jacket, p) : null), false); // long beard
       for (const a of arms) paint(a, (p) => (p.y >= 10 && p.face !== 'top' ? null : mot(a, p, alt, 0.05)));
       for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? cloth(LEATHER) : cloth(glow)));
       paint(O.hat, (p) => {
@@ -304,10 +305,11 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
         if (p.face === 'front') {
           if (p.y <= 2) return cloth(main);
           if (p.y === 4 && (p.x === 3 || p.x === 4)) return flat(mix(h.skin, hex('#e06060'), 0.45)); // rosy nose
-          if (p.y >= 5) return beard(O.hat, p);
+          if (p.y >= 5) return fem ? null : beard(O.hat, p);
           return null;
         }
         if (p.y <= 3) return cloth(main);
+        if (fem) return (p.face === 'right' || p.face === 'left') && p.fd >= 3 && p.fd <= 4 && p.y >= 4 ? { c: p.y % 2 ? scale(h.hair.color, 0.82) : h.hair.color, m: 'hair' } : null; // braids
         if (p.face !== 'back' && p.fd <= 2) return beard(O.hat, p);
         return p.face === 'back' && p.y <= 5 ? cloth(scale(main, 0.88)) : null;
       }, false);
@@ -321,8 +323,10 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
       };
       paint(B.body, (p) => {
         if (p.y >= 10 || p.face === 'bottom') return scales(B.body, p);
-        if (p.face === 'front' && (p.y === 3 || p.y === 4) && (mx(p.x) === 1 || mx(p.x) === 2)) return cloth(p.y === 3 ? accent : scale(accent, 0.85)); // shell top
-        if (isSide(p) && p.y === 3 && p.face !== 'front') return cloth(accent);
+        if (h.gender !== 'male') {
+          if (p.face === 'front' && (p.y === 3 || p.y === 4) && (mx(p.x) === 1 || mx(p.x) === 2)) return cloth(p.y === 3 ? accent : scale(accent, 0.85)); // shell top
+          if (isSide(p) && p.y === 3 && p.face !== 'front') return cloth(accent);
+        } else if (p.face === 'front' && p.y === 1 && p.x >= 2 && p.x <= 5) return flat(p.x % 2 ? accent : glow); // shell necklace
         return skin;
       });
       for (const a of arms) paint(a, (p) => (p.y === 8 && isSide(p) ? flat(glow) : skin));
@@ -455,7 +459,7 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
           if ((p.x === 2 && p.y <= 2) || (p.x === 5 && p.y <= 2) || (p.y === 3 && (p.x === 3 || p.x === 4))) return flat(alt); // whistle cord
           if (p.y === 4 && p.x === 4) return metal(accent); // whistle
         }
-        if (c.flag && p.y <= 9) return p.face === 'top' && (p.x <= 1 || p.x >= 6) ? skin : cloth(p.y === 5 && isSide(p) ? alt : main); // tank top
+        if ((c.flag || fem) && p.y <= 9) return p.face === 'top' && (p.x <= 1 || p.x >= 6) ? skin : cloth(p.y === 5 && isSide(p) ? alt : main); // tank top
         return skin;
       });
       for (const a of arms) paint(a, () => skin);
@@ -482,6 +486,7 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
           if (p.face === 'bottom' || p.y >= 11) return floral(B.body, p);
           if (p.face === 'front' && p.y === 1 && p.x >= 2 && p.x <= 5) return flat(p.x % 2 ? accent : scale(accent, 0.85)); // shell necklace
           if (p.face === 'front' && p.y === 0 && (p.x === 1 || p.x === 6)) return flat(accent);
+          if (fem && isSide(p) && (p.y === 3 || p.y === 4)) return p.face === 'front' && p.y === 4 && (p.x === 3 || p.x === 4) ? skin : cloth(glow); // bikini top
           return skin;
         });
         for (const a of arms) paint(a, (p) => (p.y === 9 && isSide(p) && a === B.rightArm ? flat(glow) : skin));

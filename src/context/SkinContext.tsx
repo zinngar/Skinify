@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
-import { createRandomSkin, kindOf, rerollsFor, themeIncludes, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
+import { createRandomSkin, kindOf, rerollsFor, themeIncludes, type GenderChoice, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
 import { MIX_PARTS, mixParts, type MixPart } from '../lib/mixSkin';
 
 export interface ReferenceItem {
@@ -32,6 +32,8 @@ interface SkinContextType {
   randomSpec: SkinSpec | null;
   wildColors: boolean;
   setWildColors: (wild: boolean) => void;
+  gender: GenderChoice;
+  setGender: (gender: GenderChoice) => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
   locks: RerollPart[];
@@ -155,6 +157,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
   const [wildColors, setWildColors] = useState(false);
+  const [gender, setGender] = useState<GenderChoice>('any');
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
   const [randomMode, setRandomMode] = useState<'whole' | 'mix'>('whole');
@@ -174,7 +177,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   /** Generate a new random skin, or re-roll one part of the last one. */
   const randomize = useCallback((part: RerollPart = 'all') => {
-    const { spec, pixels } = createRandomSkin({ wild: wildColors, base: randomSpec, part, theme, locks });
+    const { spec, pixels } = createRandomSkin({ wild: wildColors, base: randomSpec, part, theme, locks, gender });
     const tmp = document.createElement('canvas');
     tmp.width = 64;
     tmp.height = 64;
@@ -186,7 +189,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
     const available = rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
-  }, [wildColors, randomSpec, loadSkin, theme, locks]);
+  }, [wildColors, randomSpec, loadSkin, theme, locks, gender]);
 
 
   const setMixTheme = useCallback((part: MixPart, t: Theme) => setMixThemes((m) => ({ ...m, [part]: t })), []);
@@ -201,7 +204,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     const parts = part ? [part] : MIX_PARTS.filter((p) => !mixLocks.includes(p));
     if (!parts.length) return;
     const current = ctx.getImageData(0, 0, 64, 64).data;
-    const { pixels, kinds } = mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors });
+    const { pixels, kinds } = mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors, gender });
     const tmp = document.createElement('canvas');
     tmp.width = 64;
     tmp.height = 64;
@@ -211,7 +214,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
-  }, [mixLocks, mixKinds, mixThemes, wildColors, loadSkin]);
+  }, [mixLocks, mixKinds, mixThemes, wildColors, gender, loadSkin]);
 
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
@@ -226,7 +229,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin,
-      randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock, randomize,
+      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
       randomMode, setRandomMode, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       resetCameraCount, resetCamera,
       references, setReferences,

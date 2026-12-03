@@ -242,7 +242,8 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
           if (p.y === 6 && (p.x === 1 || p.x === 2)) return fur(O.hat, p); // pompom
           return null;
         }
-        // beard and moustache
+        // beard and moustache (not on a female look)
+        if (h.gender === 'female') return null;
         if (p.face === 'front') {
           if (p.y === 5 && p.x >= 1 && p.x <= 6) return fur(O.hat, p);
           if (p.y === 6) return p.x >= 3 && p.x <= 4 ? null : fur(O.hat, p);
@@ -598,6 +599,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       paint(B.body, (p) => {
         if (p.y === 10 && isSide(p)) return cloth(alt); // waistband
         if (p.y === 11 || p.face === 'bottom') return cloth(main);
+        if (h.gender === 'female' && isSide(p) && p.y >= 1 && p.y <= 5) return cloth(p.y === 5 ? alt : main); // sports top
         return skin;
       });
       for (const a of arms) {

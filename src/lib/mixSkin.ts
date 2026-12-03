@@ -4,7 +4,7 @@
  * copied between any two skins, generated or hand-made.
  */
 import { BASE_BOXES as B, OVERLAY_BOXES as O, FACES, faceRect, type Box } from './skinCore.ts';
-import { createRandomSkin, kindOf, type Theme } from './randomSkin.ts';
+import { createRandomSkin, kindOf, type GenderChoice, type Theme } from './randomSkin.ts';
 
 export type MixPart = 'head' | 'body' | 'arms' | 'legs';
 export const MIX_PARTS: MixPart[] = ['head', 'body', 'arms', 'legs'];
@@ -47,6 +47,7 @@ export function mixParts(opts: {
   /** Parts to keep even if they are empty. Other empty parts are filled in, so a skin is never half blank. */
   locked?: MixPart[];
   wild?: boolean;
+  gender?: GenderChoice;
 }): MixResult {
   const pixels = new Uint8ClampedArray(opts.current);
   const kinds = { ...opts.kinds };
@@ -59,9 +60,9 @@ export function mixParts(opts: {
   const parts = MIX_PARTS.filter((p) => opts.parts.includes(p) || (!opts.locked?.includes(p) && empty(p)));
   for (const part of parts) {
     const theme = opts.themes[part];
-    let roll = createRandomSkin({ theme, wild: opts.wild });
+    let roll = createRandomSkin({ theme, wild: opts.wild, gender: opts.gender });
     for (let i = 0; i < 4 && kindOf(roll.spec) === kinds[part] && kindOf(roll.spec) !== theme; i++) {
-      roll = createRandomSkin({ theme, wild: opts.wild });
+      roll = createRandomSkin({ theme, wild: opts.wild, gender: opts.gender });
     }
     copyPart(pixels, roll.pixels, part);
     kinds[part] = kindOf(roll.spec);

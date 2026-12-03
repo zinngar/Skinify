@@ -55,7 +55,10 @@ export type MouthStyle = 'none' | 'line' | 'lips' | 'smile';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'beard';
 export type Accessory = 'none' | 'beanie' | 'sunglasses';
 export type TopStyle = 'tshirt' | 'longsleeve' | 'hoodie' | 'jacket' | 'stripes' | 'tank';
-export type BottomStyle = 'jeans' | 'pants' | 'shorts';
+export type BottomStyle = 'jeans' | 'pants' | 'shorts' | 'skirt';
+export type Gender = 'female' | 'male';
+/** What the randomizer is asked for: a specific look, or either. */
+export type GenderChoice = 'any' | Gender;
 
 export type MobKind = 'zombie' | 'skeleton' | 'creeper' | 'enderman' | 'spider';
 /**
@@ -115,6 +118,8 @@ export interface MobSpec {
 
 export interface SkinSpec {
   seed: number;
+  /** Look of a human (or a costume worn by one); unset on older specs and on mobs. */
+  gender?: Gender;
   mob?: MobSpec;
   beast?: BeastSpec;
   costume?: CostumeSpec;
@@ -138,8 +143,14 @@ const genSkin = (rng: Rng, wild: boolean): RGB =>
 const genHairColor = (rng: Rng, wild: boolean, skin: RGB): RGB =>
   pickDistinct(() => (wild && rng() < 0.5 ? pick(rng, WILD_HAIR) : pick(rng, HAIR)), [skin], 120);
 
-const genHair = (rng: Rng, wild: boolean, skin: RGB): SkinSpec['hair'] => ({
-  style: weighted<HairStyle>(rng, { short: 24, sidePart: 20, long: 16, bob: 10, spiky: 10, buzz: 8, mohawk: wild ? 8 : 3, bald: 4 }),
+const HAIR_STYLES: Record<Gender | 'any', Record<HairStyle, number>> = {
+  any: { short: 24, sidePart: 20, long: 16, bob: 10, spiky: 10, buzz: 8, mohawk: 3, bald: 4 },
+  female: { long: 38, bob: 24, sidePart: 14, short: 10, spiky: 6, buzz: 2, mohawk: 2, bald: 1 },
+  male: { short: 30, sidePart: 22, buzz: 14, spiky: 12, long: 6, bob: 2, mohawk: 3, bald: 8 },
+};
+
+const genHair = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['hair'] => ({
+  style: weighted<HairStyle>(rng, { ...HAIR_STYLES[g ?? 'any'], ...(wild ? { mohawk: 8 } : {}) }),
   color: genHairColor(rng, wild, skin),
   flip: rng() < 0.5,
 });
@@ -147,16 +158,20 @@ const genHair = (rng: Rng, wild: boolean, skin: RGB): SkinSpec['hair'] => ({
 const genEyeColor = (rng: Rng, wild: boolean, skin: RGB) =>
   pickDistinct(() => (wild && rng() < 0.4 ? pick(rng, WILD_EYES) : pick(rng, EYES)), [skin], 70);
 
-const genFace = (rng: Rng, wild: boolean, skin: RGB): SkinSpec['face'] => {
-  const eyes = weighted<EyeStyle>(rng, { classic: 40, big: 20, lashes: 20, dots: 20, hollow: 0, alien: 0 });
-  const facialHair = eyes === 'lashes' ? 'none' : weighted<FacialHair>(rng, { none: 68, stubble: 12, mustache: 8, beard: 12 });
+const genFace = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['face'] => {
+  const eyes = weighted<EyeStyle>(rng, g === 'female' ? { classic: 18, big: 22, lashes: 48, dots: 12, hollow: 0, alien: 0 }
+    : g === 'male' ? { classic: 50, big: 18, lashes: 0, dots: 32, hollow: 0, alien: 0 }
+    : { classic: 40, big: 20, lashes: 20, dots: 20, hollow: 0, alien: 0 });
+  const facialHair = eyes === 'lashes' || g === 'female' ? 'none'
+    : weighted<FacialHair>(rng, g === 'male' ? { none: 50, stubble: 18, mustache: 10, beard: 22 } : { none: 68, stubble: 12, mustache: 8, beard: 12 });
+  const lips = g === 'female' ? 45 : g === 'male' ? 3 : eyes === 'lashes' ? 40 : 15;
   return {
     eyes,
     eyeColor: genEyeColor(rng, wild, skin),
     brows: rng() < 0.6,
-    mouth: weighted<MouthStyle>(rng, { none: 25, line: 30, lips: eyes === 'lashes' ? 40 : 15, smile: 30 }),
+    mouth: weighted<MouthStyle>(rng, { none: 25, line: 30, lips, smile: 30 }),
     facialHair,
-    blush: eyes === 'lashes' ? rng() < 0.5 : rng() < 0.12,
+    blush: g === 'female' || eyes === 'lashes' ? rng() < 0.5 : rng() < 0.12,
     accessory: weighted<Accessory>(rng, { none: 72, beanie: 15, sunglasses: 13 }),
     accessoryColor: pick(rng, CLOTHES),
   };
@@ -182,13 +197,17 @@ const genOutfitColors = (rng: Rng, wild: boolean, skin: RGB, top: TopStyle, hair
   return { topColor, accent, bottomColor, shoes, sole, belt: pick(rng, BELTS), buckle: pick(rng, BUCKLES) };
 };
 
-const genOutfit = (rng: Rng, wild: boolean, skin: RGB, hairColor: RGB): SkinSpec['outfit'] => {
-  const top = weighted<TopStyle>(rng, { tshirt: 24, longsleeve: 14, hoodie: 20, jacket: 16, stripes: 14, tank: 8 });
+const genOutfit = (rng: Rng, wild: boolean, skin: RGB, hairColor: RGB, g?: Gender): SkinSpec['outfit'] => {
+  const top = weighted<TopStyle>(rng, g === 'female' ? { tshirt: 22, longsleeve: 16, hoodie: 16, jacket: 14, stripes: 16, tank: 16 }
+    : { tshirt: 24, longsleeve: 14, hoodie: 20, jacket: 16, stripes: 14, tank: 8 });
   const tuckable = top === 'tshirt' || top === 'longsleeve' || top === 'tank' || top === 'stripes';
+  const bottom = weighted<BottomStyle>(rng, g === 'female' ? { jeans: 32, pants: 18, shorts: 16, skirt: 34 }
+    : g === 'male' ? { jeans: 45, pants: 35, shorts: 20, skirt: 0 }
+    : { jeans: 40, pants: 30, shorts: 18, skirt: 12 });
   return {
     top,
-    tucked: tuckable && rng() < 0.45,
-    bottom: weighted<BottomStyle>(rng, { jeans: 45, pants: 35, shorts: 20 }),
+    tucked: tuckable && bottom !== 'skirt' && rng() < 0.45,
+    bottom,
     ...genOutfitColors(rng, wild, skin, top, hairColor),
   };
 };
@@ -352,7 +371,7 @@ export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
 };
 
 /** Make a whole new spec, or re-roll one part of an existing spec. */
-export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme } = {}): SkinSpec {
+export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme; gender?: GenderChoice } = {}): SkinSpec {
   const wild = !!opts.wild;
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 32);
   const rng = makeRng(seed);
@@ -362,23 +381,27 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
   if (!base || part === 'all') {
     const kind = resolveTheme(rng, opts.theme ?? 'human');
     if (kind.mob) return genMob(rng, wild, kind.mob, seed);
+    const g: Gender = opts.gender && opts.gender !== 'any' ? opts.gender : rng() < 0.5 ? 'female' : 'male';
     const skin = genSkin(rng, wild);
-    const hair = genHair(rng, wild, skin);
-    const spec: SkinSpec = { seed, skin, hair, face: genFace(rng, wild, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
+    const hair = genHair(rng, wild, skin, g);
+    const spec: SkinSpec = { seed, gender: g, skin, hair, face: genFace(rng, wild, skin, g), outfit: genOutfit(rng, wild, skin, hair.color, g) };
     if (kind.costume) spec.costume = genCostume(rng, wild, kind.costume, spec);
     return spec;
   }
 
   const spec: SkinSpec = structuredClone(base);
   spec.seed = seed;
+  // A specific choice wins; otherwise re-rolled parts match the look the skin already has
+  const g: Gender | undefined = opts.gender && opts.gender !== 'any' ? opts.gender : base.gender;
+  if (g && !spec.mob && !spec.beast && (part === 'hair' || part === 'face' || part === 'outfit')) spec.gender = g;
 
   if (spec.costume) {
     const c = spec.costume;
     switch (part) {
       case 'skin': spec.skin = pickDistinct(() => genSkin(rng, false), [base.skin], 40); adaptHuman(rng, wild, c.kind, spec, { skin: true }); break;
-      case 'hair': spec.hair = genHair(rng, wild, spec.skin); adaptHuman(rng, wild, c.kind, spec, { hair: true }); break;
-      case 'face': spec.face = genFace(rng, wild, spec.skin); adaptHuman(rng, wild, c.kind, spec, { face: true }); break;
-      case 'outfit': genCostumeStyle(rng, c); adaptHuman(rng, wild, c.kind, spec, { outfit: true }); genCostumeColors(rng, wild, c, spec.skin); break;
+      case 'hair': spec.hair = genHair(rng, wild, spec.skin, g); adaptHuman(rng, wild, c.kind, spec, { hair: true }); break;
+      case 'face': spec.face = genFace(rng, wild, spec.skin, g); adaptHuman(rng, wild, c.kind, spec, { face: true }); break;
+      case 'outfit': genCostumeStyle(rng, c, g); adaptHuman(rng, wild, c.kind, spec, { outfit: true }); genCostumeColors(rng, wild, c, spec.skin); break;
       case 'colors':
         spec.hair.color = EVENT_HAIR[c.kind] ?? genHairColor(rng, wild, spec.skin);
         spec.face.eyeColor = genEyeColor(rng, wild, spec.skin);
@@ -439,13 +462,13 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
       spec.skin = pickDistinct(() => genSkin(rng, wild), [base.skin], 40);
       break;
     case 'hair':
-      spec.hair = genHair(rng, wild, spec.skin);
+      spec.hair = genHair(rng, wild, spec.skin, g);
       break;
     case 'face':
-      spec.face = genFace(rng, wild, spec.skin);
+      spec.face = genFace(rng, wild, spec.skin, g);
       break;
     case 'outfit':
-      spec.outfit = genOutfit(rng, wild, spec.skin, spec.hair.color);
+      spec.outfit = genOutfit(rng, wild, spec.skin, spec.hair.color, g);
       break;
     case 'colors': {
       spec.hair.color = genHairColor(rng, wild, spec.skin);
@@ -679,7 +702,7 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
   paintBox(BASE_BOXES.leftArm, armPaint);
 
   // ----- Legs -----
-  const pantsEnd = o.bottom === 'shorts' ? 4 : 9;
+  const pantsEnd = o.bottom === 'shorts' ? 4 : o.bottom === 'skirt' ? 5 : 9;
   const legPaint = ({ face: f, y }: Px): Paint => {
     if (f === 'top') return { c: o.bottomColor, m: pantsMat };
     if (f === 'bottom') return { c: o.sole, m: 'cloth' };
@@ -690,6 +713,12 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
   };
   paintBox(BASE_BOXES.rightLeg, legPaint);
   paintBox(BASE_BOXES.leftLeg, legPaint);
+  if (o.bottom === 'skirt' && !spec.costume) {
+    // the skirt flares out on the overlay (costumes paint their own legs), with a pleat every other column
+    const skirt = ({ face: f, x, y }: Px): Paint | null => (f !== 'top' && f !== 'bottom' && y <= 4 ? { c: x % 2 ? scale(o.bottomColor, 0.9) : o.bottomColor, m: 'cloth' } : null);
+    paintBox(OVERLAY_BOXES.rightPants, skirt, false);
+    paintBox(OVERLAY_BOXES.leftPants, skirt, false);
+  }
 
   // ----- Overlay: beanie -----
   if (face.accessory === 'beanie') {
@@ -971,6 +1000,8 @@ export interface RandomOptions {
   theme?: Theme;
   /** Parts to keep as they are. */
   locks?: RerollPart[];
+  /** Female or male look for humans and costumes ('any' picks one, or keeps the current one on re-rolls). */
+  gender?: GenderChoice;
 }
 
 const generateWithLocks = (opts: RandomOptions): SkinSpec => {

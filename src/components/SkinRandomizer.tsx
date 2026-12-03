@@ -1,7 +1,7 @@
 import React from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
+import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, type GenderChoice, type RerollPart, type Theme } from '../lib/randomSkin';
 import { themeLabel as label } from '../lib/themeLabels';
 import MixMatch from './MixMatch';
 
@@ -44,7 +44,7 @@ const chip = (active: boolean) =>
   }`;
 
 const SkinRandomizer: React.FC = () => {
-  const { randomize, randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock, randomMode, setRandomMode } = useSkin();
+  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode } = useSkin();
   const category = categoryOf(theme);
   const kind: Theme = randomSpec ? kindOf(randomSpec) : 'human';
   const parts: RerollPart[] = randomSpec ? rerollsFor(randomSpec) : ['skin', 'hair', 'face', 'outfit', 'colors'];
@@ -56,6 +56,27 @@ const SkinRandomizer: React.FC = () => {
       <input type="checkbox" checked={wildColors} onChange={(e) => setWildColors(e.target.checked)} className="w-4 h-4 accent-fuchsia-500" />
       Wild
     </label>
+  );
+  const lookSwitch = (
+    <div className="flex items-center gap-2">
+      <span className="text-[11px] font-semibold text-zinc-500 w-8 shrink-0">Look</span>
+      <div className="flex-1 grid grid-cols-3 p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Look">
+        {([['any', 'Any'], ['female', 'Female'], ['male', 'Male']] as [GenderChoice, string][]).map(([g, text]) => (
+          <button
+            key={g}
+            role="radio"
+            aria-checked={gender === g}
+            onClick={() => setGender(g)}
+            title={g === 'any' ? 'Either look; re-rolls keep the current one' : `${text} hair, face, clothes and costume versions`}
+            className={`py-1.5 lg:py-1 rounded-md text-[11px] font-bold transition-colors ${
+              gender === g ? (g === 'female' ? 'bg-pink-600 text-white' : g === 'male' ? 'bg-sky-600 text-white' : 'bg-zinc-700 text-white') : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
   );
   const modeSwitch = (
     <div className="grid grid-cols-2 p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Randomizer mode">
@@ -79,7 +100,7 @@ const SkinRandomizer: React.FC = () => {
     return (
       <div className="flex flex-col gap-3">
         {modeSwitch}
-        <MixMatch wildToggle={wildToggle} />
+        <MixMatch wildToggle={wildToggle} lookSwitch={lookSwitch} />
       </div>
     );
   }
@@ -132,6 +153,8 @@ const SkinRandomizer: React.FC = () => {
           </div>
         )}
       </div>
+
+      {category.id !== 'mob' && lookSwitch}
 
       <div className="flex items-center gap-2">
         <button

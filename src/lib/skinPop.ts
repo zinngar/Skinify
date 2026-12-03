@@ -393,6 +393,7 @@ export function paintPopCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike,
       paint(B.body, (p) => {
         if (isSide(p) && p.y === 9) return cloth(accent); // belt
         if (p.y >= 10 || p.face === 'bottom') return cloth(main); // tights
+        if (h.gender === 'female' && p.y >= 1) return cloth(p.y === 1 ? alt : main); // singlet
         return skin; // bare chest
       });
       for (const a of arms) paint(a, (p) => (p.y >= 9 && isSide(p) ? cloth(p.y === 9 ? WHITE : scale(WHITE, 0.9)) : skin)); // wrist tape

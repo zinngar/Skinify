@@ -7,7 +7,7 @@ import { THEME_OPTION_GROUPS, themeLabel, themeOptionLabel } from '../lib/themeL
 const PART_LABELS: Record<MixPart, string> = { head: 'Head', body: 'Body', arms: 'Arms', legs: 'Legs' };
 
 /** Build a skin from parts of different random skins; locked parts keep what's on the canvas. */
-const MixMatch: React.FC<{ wildToggle: React.ReactNode }> = ({ wildToggle }) => {
+const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactNode }> = ({ wildToggle, lookSwitch }) => {
   const { mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix } = useSkin();
   const allLocked = mixLocks.length === MIX_PARTS.length;
 
@@ -67,6 +67,8 @@ const MixMatch: React.FC<{ wildToggle: React.ReactNode }> = ({ wildToggle }) => 
           );
         })}
       </div>
+
+      {lookSwitch}
 
       <div className="flex items-center gap-2">
         <button

@@ -431,6 +431,7 @@ export function paintExtraCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
         if (p.y === 2) return cloth(glow);
         if (p.y === 9) return front34(p) ? gold(p, 1.15) : gold(p);
         if (p.y >= 10) return cloth(alt); // linen kilt
+        if (h.gender === 'female') return cloth(p.y === 4 ? scale(alt, 0.9) : alt); // linen dress
         return skin;
       });
       for (const a of arms) paint(a, (p) => ((p.y === 2 || p.y === 9) && isSide(p) ? gold(p) : skin));
@@ -448,7 +449,7 @@ export function paintExtraCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
           if (p.y === 0) return p.x === 3 || p.x === 4 ? flat(glow) : stripe(p); // cobra
           if (p.y === 1) return gold(p, 1.1); // headband
           if (p.x === 0 || p.x === 7) return stripe(p); // lappets
-          if (c.flag && (p.x === 3 || p.x === 4) && p.y >= 6) return p.y === 6 ? gold(p) : cloth(main); // ceremonial beard
+          if (c.flag && h.gender !== 'female' && (p.x === 3 || p.x === 4) && p.y >= 6) return p.y === 6 ? gold(p) : cloth(main); // ceremonial beard
           return null;
         }
         if (p.face === 'back' && p.y >= 6) return p.x === 3 || p.x === 4 ? gold(p) : null;
