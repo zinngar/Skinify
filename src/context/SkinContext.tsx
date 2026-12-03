@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
+import { createRandomSkin, type RerollPart, type SkinSpec } from '../lib/randomSkin';
 
 export interface ReferenceItem {
   id: string;
@@ -27,6 +28,10 @@ interface SkinContextType {
   saveHistory: () => void;
   clearCanvas: () => void;
   loadSkin: (source: CanvasImageSource) => void;
+  randomSpec: SkinSpec | null;
+  wildColors: boolean;
+  setWildColors: (wild: boolean) => void;
+  randomize: (part?: RerollPart) => void;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -135,6 +140,20 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     saveHistory();
   }, [saveHistory]);
 
+  const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
+  const [wildColors, setWildColors] = useState(false);
+
+  /** Generate a new random skin, or re-roll one part of the last one. */
+  const randomize = useCallback((part: RerollPart = 'all') => {
+    const { spec, pixels } = createRandomSkin({ wild: wildColors, base: randomSpec, part });
+    const tmp = document.createElement('canvas');
+    tmp.width = 64;
+    tmp.height = 64;
+    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
+    loadSkin(tmp);
+    setRandomSpec(spec);
+  }, [wildColors, randomSpec, loadSkin]);
+
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
   }, []);
@@ -148,6 +167,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin,
+      randomSpec, wildColors, setWildColors, randomize,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
