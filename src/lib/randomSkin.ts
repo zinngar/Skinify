@@ -9,77 +9,18 @@
  * Pure TypeScript with no DOM access, so it can be tested outside the browser.
  */
 
-export type RGB = [number, number, number];
-
-// ---------------------------------------------------------------------------
-// Random helpers
-// ---------------------------------------------------------------------------
-
-export type Rng = () => number;
-
-/** Small, fast seeded PRNG (mulberry32). */
-export const makeRng = (seed: number): Rng => {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-
-const randInt = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
-const pick = <T,>(rng: Rng, items: readonly T[]): T => items[Math.floor(rng() * items.length)];
-const weighted = <T extends string>(rng: Rng, table: Record<T, number>): T => {
-  const entries = Object.entries(table) as [T, number][];
-  let r = rng() * entries.reduce((s, [, w]) => s + w, 0);
-  for (const [k, w] of entries) {
-    r -= w;
-    if (r < 0) return k;
-  }
-  return entries[entries.length - 1][0];
-};
-
-// ---------------------------------------------------------------------------
-// Color helpers
-// ---------------------------------------------------------------------------
-
-const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const clamp255 = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
-const scale = (c: RGB, f: number): RGB => [clamp255(c[0] * f), clamp255(c[1] * f), clamp255(c[2] * f)];
-const mix = (a: RGB, b: RGB, t: number): RGB => [
-  clamp255(a[0] + (b[0] - a[0]) * t),
-  clamp255(a[1] + (b[1] - a[1]) * t),
-  clamp255(a[2] + (b[2] - a[2]) * t),
-];
-/** Perceptually weighted RGB distance (0..~765). */
-export const colorDistance = (a: RGB, b: RGB) => {
-  const rm = (a[0] + b[0]) / 2;
-  const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
-  return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
-};
-const hsl = (h: number, s: number, l: number): RGB => {
-  h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return [clamp255(f(0) * 255), clamp255(f(8) * 255), clamp255(f(4) * 255)];
-};
-const luminance = (c: RGB) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
-
-/** Pick a color that is far enough from all `avoid` colors (falls back to the best seen). */
-const pickDistinct = (gen: () => RGB, avoid: RGB[], minDist: number): RGB => {
-  let best: RGB = gen();
-  let bestScore = -1;
-  for (let i = 0; i < 40; i++) {
-    const c = i === 0 ? best : gen();
-    const score = Math.min(...avoid.map((a) => colorDistance(a, c)), Infinity);
-    if (score >= minDist) return c;
-    if (score > bestScore) { best = c; bestScore = score; }
-  }
-  return best;
-};
+import {
+  BASE_BOXES, NEAR_BLACK, OVERLAY_BOXES, WHITE, colorDistance, createPainter, desaturate, faceRect, hash, hex, hsl, jitter, luminance, makeRng, mix, mottle, pick, pickDistinct, randInt, scale, validateSkin, weighted,
+  type Box, type Face, type Material, type Paint, type Px, type RGB, type Rng,
+} from './skinCore.ts';
+export { makeRng, colorDistance, BASE_BOXES, OVERLAY_BOXES, faceRect, validateSkin };
+export type { RGB, Rng };
+import {
+  FANTASY_KINDS, SCIFI_KINDS, adaptHuman, costumeRerolls, genCostume, genCostumeColors, genCostumeStyle, paintCostume, renderRobot,
+  type CostumeKind, type CostumeSpec,
+} from './skinCostumes.ts';
+export { SCIFI_KINDS, FANTASY_KINDS };
+export type { CostumeKind };
 
 // ---------------------------------------------------------------------------
 // Palettes
@@ -99,15 +40,13 @@ const PANTS = ['#2b3a55', '#3b5279', '#5a77a3', '#26262b', '#3d3d44', '#6f6a5d',
 const SHOES = ['#1e1e22', '#3a2a1e', '#5e3f26', '#ededed', '#7a7f87', '#8c2a2a', '#2a3f73'].map(hex);
 const BELTS = ['#2a1d14', '#1c1c1c', '#4a3020'].map(hex);
 const BUCKLES = ['#d1b25a', '#c4c4c4'].map(hex);
-const WHITE: RGB = [242, 242, 242];
-const NEAR_BLACK: RGB = [24, 24, 28];
 
 // ---------------------------------------------------------------------------
 // Spec
 // ---------------------------------------------------------------------------
 
 export type HairStyle = 'short' | 'sidePart' | 'long' | 'bob' | 'spiky' | 'buzz' | 'mohawk' | 'bald';
-export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots' | 'hollow';
+export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots' | 'hollow' | 'alien';
 export type MouthStyle = 'none' | 'line' | 'lips' | 'smile';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'beard';
 export type Accessory = 'none' | 'beanie' | 'sunglasses';
@@ -115,8 +54,8 @@ export type TopStyle = 'tshirt' | 'longsleeve' | 'hoodie' | 'jacket' | 'stripes'
 export type BottomStyle = 'jeans' | 'pants' | 'shorts';
 
 export type MobKind = 'zombie' | 'skeleton' | 'creeper' | 'enderman' | 'spider';
-/** 'human', any mob ('mob'), or one specific mob. */
-export type Theme = 'human' | 'mob' | MobKind;
+/** A specific kind, or a group to pick from ('mob', 'scifi', 'fantasy', or 'any' for everything). */
+export type Theme = 'human' | 'mob' | 'scifi' | 'fantasy' | 'any' | MobKind | CostumeKind;
 export const MOB_KINDS: MobKind[] = ['zombie', 'skeleton', 'creeper', 'enderman', 'spider'];
 
 export interface MobSpec {
@@ -137,6 +76,7 @@ export interface MobSpec {
 export interface SkinSpec {
   seed: number;
   mob?: MobSpec;
+  costume?: CostumeSpec;
   skin: RGB;
   hair: { style: HairStyle; color: RGB; flip: boolean };
   face: {
@@ -167,7 +107,7 @@ const genEyeColor = (rng: Rng, wild: boolean, skin: RGB) =>
   pickDistinct(() => (wild && rng() < 0.4 ? pick(rng, WILD_EYES) : pick(rng, EYES)), [skin], 70);
 
 const genFace = (rng: Rng, wild: boolean, skin: RGB): SkinSpec['face'] => {
-  const eyes = weighted<EyeStyle>(rng, { classic: 40, big: 20, lashes: 20, dots: 20, hollow: 0 });
+  const eyes = weighted<EyeStyle>(rng, { classic: 40, big: 20, lashes: 20, dots: 20, hollow: 0, alien: 0 });
   const facialHair = eyes === 'lashes' ? 'none' : weighted<FacialHair>(rng, { none: 68, stubble: 12, mustache: 8, beard: 12 });
   return {
     eyes,
@@ -217,15 +157,14 @@ const genOutfit = (rng: Rng, wild: boolean, skin: RGB, hairColor: RGB): SkinSpec
 // Mob themes
 // ---------------------------------------------------------------------------
 
-const desaturate = (c: RGB, t: number): RGB => {
-  const g = Math.round(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
-  return mix(c, [g, g, g], t);
-};
-const jitter = (rng: Rng, h: number, s: number, l: number, dh = 8, ds = 6, dl = 5): RGB =>
-  hsl(h + randInt(rng, -dh, dh), s + randInt(rng, -ds, ds), l + randInt(rng, -dl, dl));
 const HELMETS = ['#a7a9ad', '#d8b542', '#7a5232', '#5d6b73'].map(hex);
 
 const ZOMBIE_VARIANTS = { classic: 50, drowned: 25, husk: 25 } as const;
+
+const zombieHairColor = (rng: Rng, skin: RGB) => desaturate(pickDistinct(() => pick(rng, HAIR.slice(0, 7)), [skin], 90), 0.3);
+const rotClothes = (o: SkinSpec['outfit']) => {
+  for (const k of ['topColor', 'accent', 'bottomColor', 'shoes'] as const) o[k] = scale(desaturate(o[k], 0.35), 0.9);
+};
 
 /** Zombies are humans with rotten skin, drab torn clothes and hollow eyes. */
 const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) => {
@@ -239,7 +178,7 @@ const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolea
   }
   if (parts.hair) {
     spec.hair.style = weighted<HairStyle>(rng, { bald: 40, short: 20, sidePart: 15, spiky: 15, long: 10, bob: 0, buzz: 0, mohawk: 0 });
-    spec.hair.color = desaturate(pickDistinct(() => pick(rng, HAIR.slice(0, 7)), [spec.skin], 90), 0.3);
+    spec.hair.color = zombieHairColor(rng, spec.skin);
   }
   if (parts.face) {
     spec.face = {
@@ -251,9 +190,8 @@ const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolea
     };
   }
   if (parts.outfit) {
-    const o = spec.outfit;
-    for (const k of ['topColor', 'accent', 'bottomColor', 'shoes'] as const) o[k] = scale(desaturate(o[k], 0.35), 0.9);
-    if (mob.variant === 'drowned' && rng() < 0.5) o.top = 'tank';
+    rotClothes(spec.outfit);
+    if (mob.variant === 'drowned' && rng() < 0.5) spec.outfit.top = 'tank';
     mob.tear = 0.08 + rng() * 0.12;
   }
   // keep clothes readable against the new skin
@@ -322,15 +260,41 @@ const genMob = (rng: Rng, wild: boolean, kind: MobKind, seed: number): SkinSpec 
   return spec;
 };
 
-/** Which re-roll buttons make sense for a spec. */
+/** Which re-roll buttons visibly change something for a spec. */
 export const rerollsFor = (spec: SkinSpec | null): RerollPart[] => {
   if (!spec) return [];
+  if (spec.costume) return costumeRerolls(spec.costume, spec.hair.style !== 'bald' || spec.costume.kind !== 'alien');
   if (!spec.mob || spec.mob.kind === 'zombie') return ['skin', 'hair', 'face', 'outfit', 'colors'];
   return ['face', 'outfit', 'colors'];
 };
 
-const resolveTheme = (rng: Rng, theme: Theme): MobKind | null =>
-  theme === 'human' ? null : theme === 'mob' ? pick(rng, MOB_KINDS) : theme;
+type Kind = { mob?: MobKind; costume?: CostumeKind };
+const ALL_KINDS: Kind[] = [
+  {}, {}, ...MOB_KINDS.map((mob) => ({ mob })), ...[...SCIFI_KINDS, ...FANTASY_KINDS].map((costume) => ({ costume })),
+];
+const resolveTheme = (rng: Rng, theme: Theme): Kind => {
+  switch (theme) {
+    case 'human': return {};
+    case 'mob': return { mob: pick(rng, MOB_KINDS) };
+    case 'scifi': return { costume: pick(rng, SCIFI_KINDS) };
+    case 'fantasy': return { costume: pick(rng, FANTASY_KINDS) };
+    case 'any': return pick(rng, ALL_KINDS);
+    default: return (MOB_KINDS as string[]).includes(theme) ? { mob: theme as MobKind } : { costume: theme as CostumeKind };
+  }
+};
+
+/** The specific kind of a spec, as a theme id ('human', 'zombie', 'robot', ...). */
+export const kindOf = (spec: SkinSpec): Theme => spec.costume?.kind ?? spec.mob?.kind ?? 'human';
+
+/** Does picking `theme` allow keeping the kind of `spec`? (Used so locks survive "Any …" themes.) */
+export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
+  const k = kindOf(spec);
+  if (theme === k || theme === 'any') return true;
+  if (theme === 'mob') return (MOB_KINDS as string[]).includes(k);
+  if (theme === 'scifi') return (SCIFI_KINDS as string[]).includes(k);
+  if (theme === 'fantasy') return (FANTASY_KINDS as string[]).includes(k);
+  return false;
+};
 
 /** Make a whole new spec, or re-roll one part of an existing spec. */
 export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme } = {}): SkinSpec {
@@ -342,14 +306,32 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
 
   if (!base || part === 'all') {
     const kind = resolveTheme(rng, opts.theme ?? 'human');
-    if (kind) return genMob(rng, wild, kind, seed);
+    if (kind.mob) return genMob(rng, wild, kind.mob, seed);
     const skin = genSkin(rng, wild);
     const hair = genHair(rng, wild, skin);
-    return { seed, skin, hair, face: genFace(rng, wild, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
+    const spec: SkinSpec = { seed, skin, hair, face: genFace(rng, wild, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
+    if (kind.costume) spec.costume = genCostume(rng, wild, kind.costume, spec);
+    return spec;
   }
 
   const spec: SkinSpec = structuredClone(base);
   spec.seed = seed;
+
+  if (spec.costume) {
+    const c = spec.costume;
+    switch (part) {
+      case 'skin': spec.skin = pickDistinct(() => genSkin(rng, false), [base.skin], 40); adaptHuman(rng, wild, c.kind, spec, { skin: true }); break;
+      case 'hair': spec.hair = genHair(rng, wild, spec.skin); adaptHuman(rng, wild, c.kind, spec, { hair: true }); break;
+      case 'face': spec.face = genFace(rng, wild, spec.skin); adaptHuman(rng, wild, c.kind, spec, { face: true }); break;
+      case 'outfit': genCostumeStyle(rng, c); adaptHuman(rng, wild, c.kind, spec, { outfit: true }); genCostumeColors(rng, wild, c, spec.skin); break;
+      case 'colors':
+        spec.hair.color = genHairColor(rng, wild, spec.skin);
+        spec.face.eyeColor = genEyeColor(rng, wild, spec.skin);
+        genCostumeColors(rng, wild, c, spec.skin);
+        break;
+    }
+    return spec;
+  }
 
   if (spec.mob && spec.mob.kind !== 'zombie') {
     const mob = spec.mob;
@@ -373,8 +355,10 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
   }
   if (spec.mob?.kind === 'zombie') {
     if (part === 'colors') {
+      // only colors: clothes and hair color (skin tone and styles stay)
       spec.outfit = { ...spec.outfit, ...genOutfitColors(rng, wild, spec.skin, spec.outfit.top, spec.hair.color) };
-      zombify(rng, wild, spec, { skin: true, hair: true, outfit: true });
+      rotClothes(spec.outfit);
+      spec.hair.color = zombieHairColor(rng, spec.skin);
     } else if (part === 'outfit') {
       spec.outfit = genOutfit(rng, wild, spec.skin, spec.hair.color);
       zombify(rng, wild, spec, { outfit: true });
@@ -415,58 +399,8 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
 }
 
 // ---------------------------------------------------------------------------
-// UV layout
-// ---------------------------------------------------------------------------
-
-type Face = 'top' | 'bottom' | 'right' | 'front' | 'left' | 'back';
-interface Box { u: number; v: number; w: number; h: number; d: number }
-
-const box = (u: number, v: number, w: number, h: number, d: number): Box => ({ u, v, w, h, d });
-
-export const BASE_BOXES = {
-  head: box(0, 0, 8, 8, 8),
-  body: box(16, 16, 8, 12, 4),
-  rightArm: box(40, 16, 4, 12, 4),
-  leftArm: box(32, 48, 4, 12, 4),
-  rightLeg: box(0, 16, 4, 12, 4),
-  leftLeg: box(16, 48, 4, 12, 4),
-};
-export const OVERLAY_BOXES = {
-  hat: box(32, 0, 8, 8, 8),
-  jacket: box(16, 32, 8, 12, 4),
-  rightSleeve: box(40, 32, 4, 12, 4),
-  leftSleeve: box(48, 48, 4, 12, 4),
-  rightPants: box(0, 32, 4, 12, 4),
-  leftPants: box(0, 48, 4, 12, 4),
-};
-
-const FACES: Face[] = ['top', 'bottom', 'right', 'front', 'left', 'back'];
-
-/** [x, y, width, height] of a box face in the texture. */
-export const faceRect = (b: Box, f: Face): [number, number, number, number] => {
-  const { u, v, w, h, d } = b;
-  switch (f) {
-    case 'top': return [u + d, v, w, d];
-    case 'bottom': return [u + d + w, v, w, d];
-    case 'right': return [u, v + d, d, h];
-    case 'front': return [u + d, v + d, w, h];
-    case 'left': return [u + d + w, v + d, d, h];
-    case 'back': return [u + d + w + d, v + d, w, h];
-  }
-};
-
-// ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
-
-type Material = 'skin' | 'hair' | 'cloth' | 'denim' | 'flat';
-type Paint = { c: RGB; m: Material } | null;
-
-/** Per-pixel info handed to painters: `fd` is the distance from the front edge on side faces. */
-interface Px { face: Face; x: number; y: number; w: number; h: number; fd: number }
-
-const FACE_SHADE: Record<Face, number> = { front: 1, right: 0.94, left: 0.94, back: 0.9, top: 1.06, bottom: 0.82 };
-const NOISE: Record<Material, number> = { skin: 0.03, hair: 0.07, cloth: 0.045, denim: 0.07, flat: 0 };
 
 // Hair shapes: rows of hair per column on the front (F), per front-distance on the sides (S), and on the back (B)
 const HAIR_SHAPES: Record<HairStyle, { F: number[]; S: number[]; B: number }> = {
@@ -480,44 +414,14 @@ const HAIR_SHAPES: Record<HairStyle, { F: number[]; S: number[]; B: number }> = 
   bald: { F: [0, 0, 0, 0, 0, 0, 0, 0], S: [0, 0, 0, 0, 0, 0, 0, 0], B: 0 },
 };
 
-const hash = (...n: number[]) => {
-  let h = 2166136261;
-  for (const v of n) h = Math.imul(h ^ (v + 0x9e3779b9), 16777619);
-  return ((h >>> 0) % 1000) / 1000;
-};
-
-type BoxPainter = (b: Box, painter: (p: Px) => Paint, faceShading?: boolean) => void;
-
-/** Returns a function that paints every face of a box into `px` via a per-pixel painter. */
-const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint, gx: number, gy: number) => Paint): BoxPainter =>
-  (b, painter, faceShading = true) => {
-    for (const f of FACES) {
-      const [fx, fy, fw, fh] = faceRect(b, f);
-      for (let y = 0; y < fh; y++) {
-        for (let x = 0; x < fw; x++) {
-          // Side faces: right face's front edge is its right edge (x = w-1); left face's is x = 0.
-          const fd = f === 'right' ? fw - 1 - x : f === 'left' ? x : 0;
-          let p = painter({ face: f, x, y, w: fw, h: fh, fd });
-          if (post) p = post(p, fx + x, fy + y);
-          if (!p) continue;
-          let c = faceShading ? scale(p.c, FACE_SHADE[f]) : p.c;
-          const n = NOISE[p.m];
-          if (n) {
-            let factor = 1 + (rng() - 0.5) * 2 * n;
-            // vertical strands for hair
-            if (p.m === 'hair') factor *= 1 + (hash(fx + x, f.length) - 0.5) * 0.08;
-            c = scale(c, factor);
-          }
-          const i = ((fy + y) * 64 + fx + x) * 4;
-          px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
-        }
-      }
-    }
-  };
-
 /** Render a spec to RGBA pixels (64 * 64 * 4). */
 export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
   if (spec.mob && spec.mob.kind !== 'zombie') return renderMob(spec, spec.mob);
+  if (spec.costume?.kind === 'robot') {
+    const out = new Uint8ClampedArray(64 * 64 * 4);
+    renderRobot(createPainter(out, makeRng(spec.seed ^ 0x68e31da4)), spec.costume, spec.seed);
+    return out;
+  }
   const px = new Uint8ClampedArray(64 * 64 * 4);
   const rng = makeRng(spec.seed ^ 0x5bd1e995);
   const { skin, hair, face, outfit } = spec;
@@ -728,18 +632,14 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
     });
   }
 
+  if (spec.costume) paintCostume(paintBox, spec.costume, spec, spec.seed);
+
   return px;
 }
 
 // ---------------------------------------------------------------------------
 // Mob rendering
 // ---------------------------------------------------------------------------
-
-/** Blocky mottled texture: pick one of a few shades per pixel, deterministically. */
-const mottle = (c: RGB, gx: number, gy: number, seed: number, spread = 0.12): RGB => {
-  const r = hash(gx, gy, seed);
-  return scale(c, r < 0.2 ? 1 - spread : r < 0.4 ? 1 + spread * 0.8 : r < 0.47 ? 1 - spread * 1.8 : 1);
-};
 
 function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
   const px = new Uint8ClampedArray(64 * 64 * 4);
@@ -935,48 +835,80 @@ function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
 }
 
 // ---------------------------------------------------------------------------
-// Validation
+// Locks and quality checks
 // ---------------------------------------------------------------------------
 
-const regionMask = (boxes: Box[]) => {
-  const m = new Uint8Array(64 * 64);
-  for (const b of boxes) {
-    for (const f of FACES) {
-      const [x0, y0, w, h] = faceRect(b, f);
-      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) m[y * 64 + x] = 1;
-    }
+/** Copy every color that the 'colors' re-roll would change from `from` onto `spec`. */
+const restoreColors = (spec: SkinSpec, from: SkinSpec) => {
+  if (spec.mob && spec.mob.kind !== 'zombie' && from.mob) {
+    spec.mob.base = from.mob.base;
+    spec.mob.alt = from.mob.alt;
+    return;
   }
-  return m;
+  spec.hair.color = from.hair.color;
+  spec.face.eyeColor = from.face.eyeColor;
+  spec.face.accessoryColor = from.face.accessoryColor;
+  const o = spec.outfit, f = from.outfit;
+  Object.assign(o, { topColor: f.topColor, accent: f.accent, bottomColor: f.bottomColor, shoes: f.shoes, sole: f.sole, belt: f.belt, buckle: f.buckle });
+  if (spec.costume && from.costume) Object.assign(spec.costume, { main: from.costume.main, alt: from.costume.alt, accent: from.costume.accent, glow: from.costume.glow });
 };
-const BASE_MASK = regionMask(Object.values(BASE_BOXES));
-const OVERLAY_MASK = regionMask(Object.values(OVERLAY_BOXES));
 
-/** Returns a list of problems (empty = valid skin). */
-export function validateSkin(px: Uint8ClampedArray): string[] {
-  const problems: string[] = [];
-  let holes = 0, stray = 0, partial = 0;
-  for (let i = 0; i < 64 * 64; i++) {
-    const a = px[i * 4 + 3];
-    if (BASE_MASK[i] && a !== 255) holes++;
-    if (!BASE_MASK[i] && !OVERLAY_MASK[i] && a !== 0) stray++;
-    if (OVERLAY_MASK[i] && a !== 0 && a !== 255) partial++;
+/** Contrast problems that can appear when locked and new parts are combined. */
+const qualityProblems = (spec: SkinSpec): string[] => {
+  if (spec.mob && spec.mob.kind !== 'zombie') return [];
+  if (spec.costume?.kind === 'robot') return [];
+  const p: string[] = [];
+  if (spec.hair.style !== 'bald' && colorDistance(spec.hair.color, spec.skin) < 60) p.push('hair blends into skin');
+  if (spec.face.eyes !== 'alien' && colorDistance(spec.face.eyeColor, spec.skin) < 50) p.push('eyes blend into skin');
+  if (!spec.costume || spec.costume.kind === 'cyborg') {
+    if (colorDistance(spec.outfit.topColor, spec.skin) < 70) p.push('top blends into skin');
   }
-  if (holes) problems.push(`${holes} transparent pixels in the base layer`);
-  if (stray) problems.push(`${stray} pixels outside the skin layout`);
-  if (partial) problems.push(`${partial} semi-transparent overlay pixels`);
-  return problems;
+  return p;
+};
+
+export interface RandomOptions {
+  wild?: boolean;
+  base?: SkinSpec | null;
+  part?: RerollPart;
+  theme?: Theme;
+  /** Parts to keep as they are. */
+  locks?: RerollPart[];
 }
 
-/** Generate (or re-roll) and render a valid skin. Retries with a new seed if validation ever fails. */
-export function createRandomSkin(opts: { wild?: boolean; base?: SkinSpec | null; part?: RerollPart; theme?: Theme } = {}) {
-  const before = opts.base && opts.part && opts.part !== 'all' ? renderSkin(opts.base) : null;
+const generateWithLocks = (opts: RandomOptions): SkinSpec => {
+  const { base, locks = [] } = opts;
+  const part = opts.part ?? 'all';
+  if (!base || !locks.length) return generateSpec(opts);
+
+  if (part === 'all') {
+    // Changing kind (e.g. human -> robot) can't keep locked parts, so stay on the current kind when the theme allows it
+    if (!themeIncludes(opts.theme ?? 'human', base)) return generateSpec(opts);
+    let spec = base;
+    for (const p of rerollsFor(base)) {
+      if (!locks.includes(p)) spec = generateSpec({ ...opts, base: spec, part: p, seed: undefined });
+    }
+    if (locks.includes('colors')) restoreColors(spec, base);
+    return spec;
+  }
+
+  const spec = generateSpec(opts);
+  if (locks.includes('colors') && part !== 'colors') restoreColors(spec, base);
+  return spec;
+};
+
+/**
+ * Generate (or re-roll) and render a valid skin, keeping locked parts.
+ * Retries if validation or the contrast checks fail, or if a re-roll changed nothing.
+ */
+export function createRandomSkin(opts: RandomOptions = {}) {
+  const before = opts.base && (opts.part !== 'all' || opts.locks?.length) ? renderSkin(opts.base) : null;
   let fallback: { spec: SkinSpec; pixels: Uint8ClampedArray } | null = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const spec = generateSpec(opts);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const spec = generateWithLocks(opts);
     const pixels = renderSkin(spec);
     if (validateSkin(pixels).length) continue;
-    // A re-roll that changes nothing feels broken, so try again
-    if (before && pixels.every((v, i) => v === before[i])) { fallback ??= { spec, pixels }; continue; }
+    const unchanged = before && pixels.every((v, i) => v === before[i]);
+    if (unchanged || qualityProblems(spec).length) { fallback ??= { spec, pixels }; continue; }
     return { spec, pixels };
   }
   if (fallback) return fallback;
