@@ -107,15 +107,36 @@ const NEAR_BLACK: RGB = [24, 24, 28];
 // ---------------------------------------------------------------------------
 
 export type HairStyle = 'short' | 'sidePart' | 'long' | 'bob' | 'spiky' | 'buzz' | 'mohawk' | 'bald';
-export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots';
+export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots' | 'hollow';
 export type MouthStyle = 'none' | 'line' | 'lips' | 'smile';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'beard';
 export type Accessory = 'none' | 'beanie' | 'sunglasses';
 export type TopStyle = 'tshirt' | 'longsleeve' | 'hoodie' | 'jacket' | 'stripes' | 'tank';
 export type BottomStyle = 'jeans' | 'pants' | 'shorts';
 
+export type MobKind = 'zombie' | 'skeleton' | 'creeper' | 'enderman' | 'spider';
+/** 'human', any mob ('mob'), or one specific mob. */
+export type Theme = 'human' | 'mob' | MobKind;
+export const MOB_KINDS: MobKind[] = ['zombie', 'skeleton', 'creeper', 'enderman', 'spider'];
+
+export interface MobSpec {
+  kind: MobKind;
+  /** Flavor within the kind, e.g. zombie: classic/drowned/husk; skeleton: bone/wither/stray. */
+  variant: string;
+  base: RGB;
+  alt: RGB;
+  eye: RGB;
+  /** Small layout choice for eyes/markings (meaning depends on the kind). */
+  pattern: number;
+  /** Optional extras: helmet color, suit/robe/marking/aura flags. */
+  extra: { helmet: RGB | null; flag: boolean; flag2: boolean };
+  /** Zombie only: fraction of clothing pixels that are torn. */
+  tear: number;
+}
+
 export interface SkinSpec {
   seed: number;
+  mob?: MobSpec;
   skin: RGB;
   hair: { style: HairStyle; color: RGB; flip: boolean };
   face: {
@@ -146,7 +167,7 @@ const genEyeColor = (rng: Rng, wild: boolean, skin: RGB) =>
   pickDistinct(() => (wild && rng() < 0.4 ? pick(rng, WILD_EYES) : pick(rng, EYES)), [skin], 70);
 
 const genFace = (rng: Rng, wild: boolean, skin: RGB): SkinSpec['face'] => {
-  const eyes = weighted<EyeStyle>(rng, { classic: 40, big: 20, lashes: 20, dots: 20 });
+  const eyes = weighted<EyeStyle>(rng, { classic: 40, big: 20, lashes: 20, dots: 20, hollow: 0 });
   const facialHair = eyes === 'lashes' ? 'none' : weighted<FacialHair>(rng, { none: 68, stubble: 12, mustache: 8, beard: 12 });
   return {
     eyes,
@@ -191,8 +212,128 @@ const genOutfit = (rng: Rng, wild: boolean, skin: RGB, hairColor: RGB): SkinSpec
   };
 };
 
+
+// ---------------------------------------------------------------------------
+// Mob themes
+// ---------------------------------------------------------------------------
+
+const desaturate = (c: RGB, t: number): RGB => {
+  const g = Math.round(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+  return mix(c, [g, g, g], t);
+};
+const jitter = (rng: Rng, h: number, s: number, l: number, dh = 8, ds = 6, dl = 5): RGB =>
+  hsl(h + randInt(rng, -dh, dh), s + randInt(rng, -ds, ds), l + randInt(rng, -dl, dl));
+const HELMETS = ['#a7a9ad', '#d8b542', '#7a5232', '#5d6b73'].map(hex);
+
+const ZOMBIE_VARIANTS = { classic: 50, drowned: 25, husk: 25 } as const;
+
+/** Zombies are humans with rotten skin, drab torn clothes and hollow eyes. */
+const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) => {
+  const mob = spec.mob!;
+  if (parts.skin) {
+    mob.variant = weighted(rng, ZOMBIE_VARIANTS);
+    const hue = wild ? randInt(rng, 0, 359) : null;
+    spec.skin = mob.variant === 'drowned' ? jitter(rng, hue ?? 178, 38, 44)
+      : mob.variant === 'husk' ? jitter(rng, hue ?? 40, 32, 55)
+      : jitter(rng, hue ?? 105, 36, 40);
+  }
+  if (parts.hair) {
+    spec.hair.style = weighted<HairStyle>(rng, { bald: 40, short: 20, sidePart: 15, spiky: 15, long: 10, bob: 0, buzz: 0, mohawk: 0 });
+    spec.hair.color = desaturate(pickDistinct(() => pick(rng, HAIR.slice(0, 7)), [spec.skin], 90), 0.3);
+  }
+  if (parts.face) {
+    spec.face = {
+      ...spec.face,
+      eyes: 'hollow', brows: false, blush: false, facialHair: 'none',
+      mouth: rng() < 0.6 ? 'line' : 'none',
+      eyeColor: rng() < 0.5 ? hex('#1d2a1a') : pick(rng, [hex('#c23b2b'), hex('#d9c84a'), hex('#4ad9c8')]),
+      accessory: rng() < 0.15 ? 'beanie' : 'none',
+    };
+  }
+  if (parts.outfit) {
+    const o = spec.outfit;
+    for (const k of ['topColor', 'accent', 'bottomColor', 'shoes'] as const) o[k] = scale(desaturate(o[k], 0.35), 0.9);
+    if (mob.variant === 'drowned' && rng() < 0.5) o.top = 'tank';
+    mob.tear = 0.08 + rng() * 0.12;
+  }
+  // keep clothes readable against the new skin
+  if (colorDistance(spec.outfit.topColor, spec.skin) < 70) spec.outfit.topColor = scale(spec.outfit.topColor, 0.6);
+};
+
+const genMobPalette = (rng: Rng, wild: boolean, mob: MobSpec) => {
+  const hue = wild ? randInt(rng, 0, 359) : null;
+  switch (mob.kind) {
+    case 'skeleton':
+      if (mob.variant === 'wither') { mob.base = jitter(rng, hue ?? 0, 4, 22, 10, 4, 4); mob.alt = scale(mob.base, 0.55); }
+      else if (mob.variant === 'stray') { mob.base = jitter(rng, hue ?? 200, 16, 74); mob.alt = jitter(rng, hue ?? 205, 20, 38); }
+      else { mob.base = jitter(rng, hue ?? 45, 14, 82, 6, 6, 4); mob.alt = scale(mob.base, 0.4); }
+      mob.eye = rng() < 0.35 ? pick(rng, [hex('#e04040'), hex('#40c0ff'), hex('#f0d040')]) : scale(mob.base, 0.18);
+      break;
+    case 'creeper':
+      mob.base = jitter(rng, hue ?? 112, 52, 42, 10, 8, 5);
+      mob.alt = jitter(rng, (hue ?? 112) + randInt(rng, -25, 25), 45, 30);
+      mob.eye = rng() < 0.75 ? scale(mob.base, 0.12) : jitter(rng, (hue ?? 112) + 180, 70, 45);
+      break;
+    case 'enderman':
+      mob.base = jitter(rng, hue ?? 280, 18, 9, 15, 6, 2);
+      mob.alt = scale(mob.base, 1.8);
+      mob.eye = pick(rng, [hsl(300, 90, 60), hsl(300, 90, 60), hsl(130, 80, 55), hsl(0, 85, 55), hsl(185, 85, 55), hsl(45, 90, 55)]);
+      break;
+    case 'spider':
+      mob.base = jitter(rng, hue ?? 22, 22, 18, 8, 6, 4);
+      mob.alt = jitter(rng, hue ?? 25, 20, 32);
+      mob.eye = pick(rng, [hex('#d4202a'), hex('#d4202a'), hex('#b030d0'), hex('#30d040'), hex('#f0a020')]);
+      break;
+    case 'zombie':
+      break;
+  }
+};
+
+const MOB_VARIANTS: Record<Exclude<MobKind, 'zombie'>, Record<string, number>> = {
+  skeleton: { bone: 55, wither: 25, stray: 20 },
+  creeper: { classic: 60, mossy: 25, charged: 15 },
+  enderman: { classic: 65, suit: 35 },
+  spider: { classic: 60, marked: 40 },
+};
+
+const genMobExtras = (rng: Rng, mob: MobSpec) => {
+  mob.pattern = randInt(rng, 0, 2);
+  mob.extra = {
+    helmet: mob.kind === 'skeleton' && rng() < 0.35 ? pick(rng, HELMETS) : null,
+    flag: rng() < 0.5,
+    flag2: rng() < 0.5,
+  };
+};
+
+const genMob = (rng: Rng, wild: boolean, kind: MobKind, seed: number): SkinSpec => {
+  // Start from a human spec so zombies can wear clothes; other kinds only use `mob`.
+  const skin = genSkin(rng, false);
+  const hair = genHair(rng, false, skin);
+  const spec: SkinSpec = { seed, skin, hair, face: genFace(rng, false, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
+  const mob: MobSpec = { kind, variant: 'classic', base: skin, alt: skin, eye: skin, pattern: 0, extra: { helmet: null, flag: false, flag2: false }, tear: 0 };
+  spec.mob = mob;
+  if (kind === 'zombie') {
+    zombify(rng, wild, spec, { skin: true, hair: true, face: true, outfit: true });
+  } else {
+    mob.variant = weighted(rng, MOB_VARIANTS[kind as Exclude<MobKind, 'zombie'>]);
+    genMobPalette(rng, wild, mob);
+    genMobExtras(rng, mob);
+  }
+  return spec;
+};
+
+/** Which re-roll buttons make sense for a spec. */
+export const rerollsFor = (spec: SkinSpec | null): RerollPart[] => {
+  if (!spec) return [];
+  if (!spec.mob || spec.mob.kind === 'zombie') return ['skin', 'hair', 'face', 'outfit', 'colors'];
+  return ['face', 'outfit', 'colors'];
+};
+
+const resolveTheme = (rng: Rng, theme: Theme): MobKind | null =>
+  theme === 'human' ? null : theme === 'mob' ? pick(rng, MOB_KINDS) : theme;
+
 /** Make a whole new spec, or re-roll one part of an existing spec. */
-export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart } = {}): SkinSpec {
+export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme } = {}): SkinSpec {
   const wild = !!opts.wild;
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 32);
   const rng = makeRng(seed);
@@ -200,6 +341,8 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
   const part = base ? opts.part ?? 'all' : 'all';
 
   if (!base || part === 'all') {
+    const kind = resolveTheme(rng, opts.theme ?? 'human');
+    if (kind) return genMob(rng, wild, kind, seed);
     const skin = genSkin(rng, wild);
     const hair = genHair(rng, wild, skin);
     return { seed, skin, hair, face: genFace(rng, wild, skin), outfit: genOutfit(rng, wild, skin, hair.color) };
@@ -207,6 +350,40 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
 
   const spec: SkinSpec = structuredClone(base);
   spec.seed = seed;
+
+  if (spec.mob && spec.mob.kind !== 'zombie') {
+    const mob = spec.mob;
+    if (part === 'face') {
+      // new eye layout, and sometimes a new eye color (body colors stay)
+      mob.pattern = (mob.pattern + 1 + randInt(rng, 0, 1)) % 3;
+      if (rng() < 0.5) {
+        const { base: b0, alt: a0 } = mob;
+        genMobPalette(rng, wild, mob);
+        mob.base = b0; mob.alt = a0;
+      }
+    } else if (part === 'outfit') {
+      mob.variant = weighted(rng, MOB_VARIANTS[mob.kind as Exclude<MobKind, 'zombie'>]);
+      const keep = mob.pattern;
+      genMobExtras(rng, mob);
+      mob.pattern = keep;
+      if (mob.kind === 'skeleton') genMobPalette(rng, wild, mob); // variant changes bone color
+    }
+    else genMobPalette(rng, wild, mob);
+    return spec;
+  }
+  if (spec.mob?.kind === 'zombie') {
+    if (part === 'colors') {
+      spec.outfit = { ...spec.outfit, ...genOutfitColors(rng, wild, spec.skin, spec.outfit.top, spec.hair.color) };
+      zombify(rng, wild, spec, { skin: true, hair: true, outfit: true });
+    } else if (part === 'outfit') {
+      spec.outfit = genOutfit(rng, wild, spec.skin, spec.hair.color);
+      zombify(rng, wild, spec, { outfit: true });
+    } else {
+      zombify(rng, wild, spec, { [part]: true });
+    }
+    return spec;
+  }
+
   switch (part) {
     case 'skin':
       spec.skin = pickDistinct(() => genSkin(rng, wild), [base.skin], 40);
@@ -309,27 +486,19 @@ const hash = (...n: number[]) => {
   return ((h >>> 0) % 1000) / 1000;
 };
 
-/** Render a spec to RGBA pixels (64 * 64 * 4). */
-export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
-  const px = new Uint8ClampedArray(64 * 64 * 4);
-  const rng = makeRng(spec.seed ^ 0x5bd1e995);
-  const { skin, hair, face, outfit } = spec;
+type BoxPainter = (b: Box, painter: (p: Px) => Paint, faceShading?: boolean) => void;
 
-  const browColor = hair.style === 'bald' || hair.style === 'buzz' || hair.style === 'mohawk'
-    ? scale(hair.color, 0.75) : scale(hair.color, 0.8);
-  const facialHairColor = scale(hair.color, 0.9);
-  const shaved = mix(skin, hair.color, 0.22);
-  // Blush only reads as blush on natural (warm) skin tones, not on green/blue fantasy skin
-  const naturalSkin = skin[0] > skin[1] && skin[1] >= skin[2];
-
-  const paintBox = (b: Box, painter: (p: Px) => Paint, faceShading = true) => {
+/** Returns a function that paints every face of a box into `px` via a per-pixel painter. */
+const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint, gx: number, gy: number) => Paint): BoxPainter =>
+  (b, painter, faceShading = true) => {
     for (const f of FACES) {
       const [fx, fy, fw, fh] = faceRect(b, f);
       for (let y = 0; y < fh; y++) {
         for (let x = 0; x < fw; x++) {
           // Side faces: right face's front edge is its right edge (x = w-1); left face's is x = 0.
           const fd = f === 'right' ? fw - 1 - x : f === 'left' ? x : 0;
-          const p = painter({ face: f, x, y, w: fw, h: fh, fd });
+          let p = painter({ face: f, x, y, w: fw, h: fh, fd });
+          if (post) p = post(p, fx + x, fy + y);
           if (!p) continue;
           let c = faceShading ? scale(p.c, FACE_SHADE[f]) : p.c;
           const n = NOISE[p.m];
@@ -345,6 +514,27 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
       }
     }
   };
+
+/** Render a spec to RGBA pixels (64 * 64 * 4). */
+export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
+  if (spec.mob && spec.mob.kind !== 'zombie') return renderMob(spec, spec.mob);
+  const px = new Uint8ClampedArray(64 * 64 * 4);
+  const rng = makeRng(spec.seed ^ 0x5bd1e995);
+  const { skin, hair, face, outfit } = spec;
+
+  const browColor = hair.style === 'bald' || hair.style === 'buzz' || hair.style === 'mohawk'
+    ? scale(hair.color, 0.75) : scale(hair.color, 0.8);
+  const facialHairColor = scale(hair.color, 0.9);
+  const shaved = mix(skin, hair.color, 0.22);
+  // Blush only reads as blush on natural (warm) skin tones, not on green/blue fantasy skin
+  const naturalSkin = skin[0] > skin[1] && skin[1] >= skin[2];
+
+  const zombie = spec.mob?.kind === 'zombie' ? spec.mob : null;
+  const paintBox = createPainter(px, rng, zombie
+    // torn clothes: holes come in 2x2 clusters so they read as rips, not speckles
+    ? (p, gx, gy) => (p && (p.m === 'cloth' || p.m === 'denim') && hash(gx >> 1, gy >> 1, spec.seed & 0xffff) < zombie.tear
+      ? { c: scale(skin, 0.85), m: 'skin' } : p)
+    : undefined);
 
   // ----- Head -----
   const shape = HAIR_SHAPES[hair.style];
@@ -425,11 +615,15 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
           if (y === 4 && mirrorX === 2) return { c: iris, m: 'flat' };
           if (y === 3 && mirrorX === 1) return { c: scale(hair.style === 'bald' ? NEAR_BLACK : browColor, 0.7), m: 'flat' };
           break;
+        case 'hollow':
+          if (y === 4 && (mirrorX === 1 || mirrorX === 2)) return { c: mirrorX === 2 ? mix(iris, NEAR_BLACK, 0.5) : scale(skin, 0.35), m: 'flat' };
+          if (y === 3 && mirrorX === 2) return { c: scale(skin, 0.7), m: 'skin' };
+          break;
         case 'dots':
           if (y === 4 && mirrorX === 2) return { c: mix(iris, NEAR_BLACK, 0.6), m: 'flat' };
           break;
       }
-      if (face.brows && face.eyes !== 'big' && face.eyes !== 'lashes' && y === 3 && (mirrorX === 1 || mirrorX === 2)) {
+      if (face.brows && face.eyes !== 'big' && face.eyes !== 'lashes' && face.eyes !== 'hollow' && y === 3 && (mirrorX === 1 || mirrorX === 2)) {
         return { c: browColor, m: 'flat' };
       }
     }
@@ -538,6 +732,209 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
 }
 
 // ---------------------------------------------------------------------------
+// Mob rendering
+// ---------------------------------------------------------------------------
+
+/** Blocky mottled texture: pick one of a few shades per pixel, deterministically. */
+const mottle = (c: RGB, gx: number, gy: number, seed: number, spread = 0.12): RGB => {
+  const r = hash(gx, gy, seed);
+  return scale(c, r < 0.2 ? 1 - spread : r < 0.4 ? 1 + spread * 0.8 : r < 0.47 ? 1 - spread * 1.8 : 1);
+};
+
+function renderMob(spec: SkinSpec, mob: MobSpec): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(64 * 64 * 4);
+  const rng = makeRng(spec.seed ^ 0x2545f491);
+  const sd = spec.seed & 0xffff;
+  const { base, alt, eye } = mob;
+  const paintBox = createPainter(px, rng);
+  const at = (b: Box, f: Face, x: number, y: number): [number, number] => {
+    const [fx, fy] = faceRect(b, f);
+    return [fx + x, fy + y];
+  };
+  const mot = (b: Box, p: Px, c: RGB, spread?: number): Paint => {
+    const [x, y] = at(b, p.face, p.x, p.y);
+    return { c: mottle(c, x, y, sd, spread), m: 'flat' };
+  };
+  const B = BASE_BOXES;
+  const limbs = [B.rightArm, B.leftArm, B.rightLeg, B.leftLeg];
+
+  switch (mob.kind) {
+    case 'creeper': {
+      const mouth = scale(eye, 1.15);
+      const mossy = mob.variant === 'mossy';
+      const tint = (b: Box, p: Px) => {
+        const [x, y] = at(b, p.face, p.x, p.y);
+        if (mossy && hash(x, y, sd + 7) < 0.18) return { c: mix(base, hex('#6b5a2e'), 0.6), m: 'flat' } as Paint;
+        if (hash(x, y, sd + 3) < 0.12) return { c: mix(base, alt, 0.8), m: 'flat' } as Paint;
+        return mot(b, p, base, 0.14);
+      };
+      // Eye/mouth layout variants: 0 classic, 1 eyes one row lower, 2 wider mouth
+      const eyeTop = mob.pattern === 1 ? 3 : 2;
+      paintBox(B.head, (p) => {
+        if (p.face === 'front') {
+          const { x, y } = p;
+          const mx = x <= 3 ? x : 7 - x;
+          if ((mx === 1 || mx === 2) && (y === eyeTop || y === eyeTop + 1)) return { c: eye, m: 'flat' };
+          const m0 = eyeTop + 2;
+          if ((mx === 3 && y >= m0 && y <= m0 + 2) || (mx === 2 && y >= m0 + 1 && y <= m0 + 3 && y <= 7)) return { c: mouth, m: 'flat' };
+          if (mob.pattern === 2 && mx === 1 && y === m0 + 3 && y <= 7) return { c: mouth, m: 'flat' };
+        }
+        return tint(B.head, p);
+      });
+      paintBox(B.body, (p) => tint(B.body, p));
+      for (const l of [B.rightArm, B.leftArm]) paintBox(l, (p) => tint(l, p));
+      for (const l of [B.rightLeg, B.leftLeg]) paintBox(l, (p) => (p.face !== 'top' && (p.y >= 10 || p.face === 'bottom') ? mot(l, p, scale(base, 0.7)) : tint(l, p)));
+      if (mob.variant === 'charged') {
+        const aura = hsl(195, 90, 70);
+        for (const o of Object.values(OVERLAY_BOXES)) {
+          paintBox(o, (p) => {
+            const [x, y] = at(o, p.face, p.x, p.y);
+            return (x + y + (sd % 3)) % 5 === 0 && hash(x, y, sd) < 0.6 ? { c: aura, m: 'flat' } : null;
+          }, false);
+        }
+      }
+      break;
+    }
+
+    case 'skeleton': {
+      const gap = mob.variant === 'wither' ? scale(base, 0.45) : alt;
+      const bone = (b: Box, p: Px, c = base) => mot(b, p, c, 0.06);
+      paintBox(B.head, (p) => {
+        if (p.face === 'front') {
+          const { x, y } = p;
+          const mx = x <= 3 ? x : 7 - x;
+          // eye sockets (pattern 1: taller sockets) with an optional glowing pupil
+          const sockTop = mob.pattern === 1 ? 2 : 3;
+          if ((mx === 1 || mx === 2) && y >= sockTop && y <= 4) {
+            return { c: y === 4 && mx === 2 && colorDistance(eye, gap) > 80 ? eye : scale(gap, 0.6), m: 'flat' };
+          }
+          if (y === 5 && (x === 3 || x === 4)) return { c: scale(gap, 0.8), m: 'flat' }; // nose hole
+          if (y === 6 && x >= 1 && x <= 6) return { c: x % 2 === 0 ? scale(gap, 0.7) : scale(base, 1.04), m: 'flat' }; // teeth
+          if (y === 7) return bone(B.head, p, scale(base, 0.88));
+        }
+        return bone(B.head, p);
+      });
+      // Rib cage: dark body with bones on top
+      paintBox(B.body, (p) => {
+        const { face: f, x, y } = p;
+        if (f === 'top' || f === 'bottom') return bone(B.body, p);
+        const spine = (f === 'front' || f === 'back') && (x === 3 || x === 4);
+        const rib = y >= 1 && y <= 7 && y % 2 === 1 && (f === 'right' || f === 'left' || (x >= 1 && x <= 6));
+        const collar = y === 0;
+        const pelvis = y >= 10 || (y === 9 && (f === 'front' || f === 'back') && x >= 1 && x <= 6);
+        if (spine || rib || collar || pelvis) return bone(B.body, p);
+        return { c: gap, m: 'flat' };
+      });
+      // Thin bones: only the middle of each limb face is bone; joints and hands/feet are full width
+      for (const l of limbs) {
+        paintBox(l, (p) => {
+          if (p.face === 'top' || p.face === 'bottom') return bone(l, p);
+          if (p.y === 5 || p.y >= 10 || p.x === 1 || p.x === 2) return bone(l, p, p.y === 5 ? scale(base, 1.05) : base);
+          return { c: gap, m: 'flat' };
+        });
+      }
+      // Stray: tattered robe
+      if (mob.variant === 'stray') {
+        const robe = (b: Box, maxY: number) => paintBox(b, (p) => {
+          if (p.face === 'bottom' || p.y > maxY) return null;
+          const [x, y] = at(b, p.face, p.x, p.y);
+          if (p.y >= maxY - 2 && hash(x, y, sd + 11) < 0.45) return null; // ragged hem
+          return { c: mottle(alt, x, y, sd, 0.1), m: 'flat' };
+        }, false);
+        robe(OVERLAY_BOXES.jacket, 11);
+        robe(OVERLAY_BOXES.rightPants, 6);
+        robe(OVERLAY_BOXES.leftPants, 6);
+      }
+      if (mob.extra.helmet) {
+        const hc = mob.extra.helmet;
+        paintBox(OVERLAY_BOXES.hat, (p) => {
+          if (p.face === 'bottom') return null;
+          if (p.face === 'top') return { c: scale(hc, 1.05), m: 'flat' };
+          if (p.y <= 1) return { c: hc, m: 'flat' };
+          if (p.y === 2) return { c: scale(hc, 0.78), m: 'flat' };
+          if ((p.face === 'right' || p.face === 'left') && p.y <= 5 && p.fd >= 2 && p.fd <= 5) return { c: scale(hc, 0.9), m: 'flat' };
+          return null;
+        }, false);
+      }
+      break;
+    }
+
+    case 'enderman': {
+      const suit = mob.variant === 'suit';
+      const skinP = (b: Box, p: Px) => {
+        const [x, y] = at(b, p.face, p.x, p.y);
+        if (mob.extra.flag && hash(x, y, sd + 5) < 0.025) return { c: mix(eye, base, 0.4), m: 'flat' } as Paint; // particles
+        return mot(b, p, base, 0.25);
+      };
+      // eye layouts: 0 = 3-wide glowing slits, 1 = 2-wide, 2 = slits with a dim row above
+      paintBox(B.head, (p) => {
+        if (p.face === 'front') {
+          const mx = p.x <= 3 ? p.x : 7 - p.x;
+          const wide = mob.pattern === 1 ? mx >= 1 && mx <= 2 : mx <= 2;
+          if (p.y === 4 && wide) return { c: mx === 2 ? mix(eye, WHITE, 0.55) : mx === 1 ? eye : scale(eye, 0.65), m: 'flat' };
+          if (mob.pattern === 2 && p.y === 3 && wide) return { c: mix(eye, base, 0.75), m: 'flat' };
+        }
+        return skinP(B.head, p);
+      });
+      paintBox(B.body, (p) => {
+        if (suit && p.face !== 'top' && p.face !== 'bottom') {
+          if (p.face === 'front' && (p.x === 3 || p.x === 4) && p.y <= 7) return { c: p.y === 0 ? WHITE : scale(eye, 0.8), m: 'flat' }; // tie
+          if (p.face === 'front' && (p.x === 2 || p.x === 5) && p.y <= 1) return { c: WHITE, m: 'flat' }; // collar
+          return mot(B.body, p, mix(base, hex('#2a2a35'), 0.6), 0.08);
+        }
+        return skinP(B.body, p);
+      });
+      for (const l of limbs) {
+        const sleeve = suit && (l === B.rightArm || l === B.leftArm);
+        paintBox(l, (p) => (sleeve && p.face !== 'bottom' && p.y <= 9 ? mot(l, p, mix(base, hex('#2a2a35'), 0.6), 0.08) : skinP(l, p)));
+      }
+      break;
+    }
+
+    case 'spider': {
+      const hairy = (b: Box, p: Px) => {
+        const [x, y] = at(b, p.face, p.x, p.y);
+        return { c: hash(x, y, sd + 9) < 0.15 ? scale(alt, 0.9) : mottle(base, x, y, sd, 0.2), m: 'flat' } as Paint;
+      };
+      // eye clusters
+      // eye clusters (kept apart so they never merge into a bar)
+      const EYES: [number, number][][] = [
+        [[1, 4], [2, 4], [5, 4], [6, 4], [2, 2], [5, 2]],
+        [[1, 3], [6, 3], [2, 4], [5, 4], [1, 5], [6, 5]],
+        [[0, 3], [2, 3], [5, 3], [7, 3], [1, 5], [6, 5]],
+      ];
+      const eyes = EYES[mob.pattern];
+      paintBox(B.head, (p) => {
+        if (p.face === 'front') {
+          if (eyes.some(([ex, ey]) => ex === p.x && ey === p.y)) return { c: (p.x + p.y) % 2 ? scale(eye, 1.2) : eye, m: 'flat' };
+          if (p.y === 6 && (p.x === 2 || p.x === 5)) return { c: mix(alt, WHITE, 0.5), m: 'flat' }; // fangs
+          if (p.y === 7 && (p.x === 2 || p.x === 5)) return { c: mix(alt, WHITE, 0.3), m: 'flat' };
+        }
+        return hairy(B.head, p);
+      });
+      paintBox(B.body, (p) => {
+        // hourglass marking on the back
+        if (mob.variant === 'marked' && p.face === 'back' && p.y >= 3 && p.y <= 8) {
+          const half = Math.abs(p.y - 5.5);
+          if (Math.abs(p.x - 3.5) <= half - 0.5) return { c: eye, m: 'flat' };
+        }
+        return hairy(B.body, p);
+      });
+      // segmented legs
+      for (const l of limbs) {
+        paintBox(l, (p) => (p.face !== 'top' && p.face !== 'bottom' && (p.y === 3 || p.y === 7 || p.y === 11)
+          ? mot(l, p, alt, 0.08) : hairy(l, p)));
+      }
+      break;
+    }
+
+    case 'zombie':
+      break;
+  }
+  return px;
+}
+
+// ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------
 
@@ -571,11 +968,17 @@ export function validateSkin(px: Uint8ClampedArray): string[] {
 }
 
 /** Generate (or re-roll) and render a valid skin. Retries with a new seed if validation ever fails. */
-export function createRandomSkin(opts: { wild?: boolean; base?: SkinSpec | null; part?: RerollPart } = {}) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+export function createRandomSkin(opts: { wild?: boolean; base?: SkinSpec | null; part?: RerollPart; theme?: Theme } = {}) {
+  const before = opts.base && opts.part && opts.part !== 'all' ? renderSkin(opts.base) : null;
+  let fallback: { spec: SkinSpec; pixels: Uint8ClampedArray } | null = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
     const spec = generateSpec(opts);
     const pixels = renderSkin(spec);
-    if (validateSkin(pixels).length === 0) return { spec, pixels };
+    if (validateSkin(pixels).length) continue;
+    // A re-roll that changes nothing feels broken, so try again
+    if (before && pixels.every((v, i) => v === before[i])) { fallback ??= { spec, pixels }; continue; }
+    return { spec, pixels };
   }
+  if (fallback) return fallback;
   throw new Error('Could not generate a valid skin');
 }
