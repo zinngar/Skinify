@@ -9,6 +9,7 @@
  * Pure TypeScript with no DOM access, so it can be tested outside the browser.
  */
 
+import { EVENT_HAIR } from './skinEvents.ts';
 import {
   BASE_BOXES, NEAR_BLACK, OVERLAY_BOXES, WHITE, colorDistance, createPainter, desaturate, faceRect, hash, hex, hsl, jitter, luminance, makeRng, mix, mottle, pick, pickDistinct, randInt, scale, validateSkin, weighted,
   type Box, type Face, type Material, type Paint, type Px, type RGB, type Rng,
@@ -343,6 +344,7 @@ export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
   const k = kindOf(spec);
   if (theme === k || theme === 'any') return true;
   if (theme === 'mob') return isMobKind(k);
+  if (theme === 'costume') return COSTUME_GROUPS.some((g) => (g.kinds as string[]).includes(k));
   if (theme.startsWith('mob:')) return MOB_ENTRY_MAP[k]?.group === theme.slice(4);
   const group = COSTUME_GROUPS.find((g) => g.id === theme);
   if (group) return (group.kinds as string[]).includes(k);
@@ -378,7 +380,7 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
       case 'face': spec.face = genFace(rng, wild, spec.skin); adaptHuman(rng, wild, c.kind, spec, { face: true }); break;
       case 'outfit': genCostumeStyle(rng, c); adaptHuman(rng, wild, c.kind, spec, { outfit: true }); genCostumeColors(rng, wild, c, spec.skin); break;
       case 'colors':
-        spec.hair.color = genHairColor(rng, wild, spec.skin);
+        spec.hair.color = EVENT_HAIR[c.kind] ?? genHairColor(rng, wild, spec.skin);
         spec.face.eyeColor = genEyeColor(rng, wild, spec.skin);
         genCostumeColors(rng, wild, c, spec.skin);
         break;

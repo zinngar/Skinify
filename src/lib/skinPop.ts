@@ -1,15 +1,21 @@
 /**
- * Pop-culture themes: heroes, spooky, adventure, jobs and stars. These are original archetype
+ * Pop-culture themes: heroes, spooky, adventure, jobs and stars (holidays and sports live in skinEvents.ts). These are original archetype
  * costumes (no specific characters), painted over a normal human skin like the other costumes.
  */
 import {
   BASE_BOXES as B, OVERLAY_BOXES as O, NEAR_BLACK, WHITE,
-  colorDistance, faceRect, hash, hex, hsl, mix, mottle, pick, pickDistinct, randInt, scale,
+  colorDistance, hash, hex, hsl, mix, mottle, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
+import { BRIGHT, DARK, H, BOOT, LEATHER, at, cloth, distinct, flat, isSide, metal, mx, numberAt, paintKit, randomHue } from './skinPaintKit.ts';
+import {
+  EVENT_LABELS, EVENT_VARIANTS, HOLIDAY_KINDS, SPORT_KINDS, adaptEventHuman, eventRerolls, genEventColors, paintEventCostume,
+  type EventKind,
+} from './skinEvents.ts';
 
 export type PopKind =
+  | EventKind
   | 'superhero' | 'villain' | 'luchador'
   | 'vampire' | 'mummy' | 'werewolf' | 'scarecrow'
   | 'pirate' | 'cowboy' | 'viking' | 'samurai'
@@ -21,9 +27,13 @@ export const POP_GROUPS: { id: string; label: string; kinds: PopKind[] }[] = [
   { id: 'spooky', label: 'Spooky', kinds: ['vampire', 'mummy', 'werewolf', 'scarecrow'] },
   { id: 'adventure', label: 'Adventure', kinds: ['pirate', 'cowboy', 'viking', 'samurai'] },
   { id: 'jobs', label: 'Jobs', kinds: ['chef', 'firefighter', 'doctor', 'builder', 'scientist'] },
-  { id: 'stars', label: 'Stars', kinds: ['rockstar', 'popstar', 'athlete', 'gamer'] },
+  { id: 'stars', label: 'Stars', kinds: ['rockstar', 'popstar', 'gamer'] },
+  { id: 'holidays', label: 'Holidays', kinds: HOLIDAY_KINDS },
+  { id: 'sports', label: 'Sports', kinds: ['athlete', ...SPORT_KINDS] },
 ];
 export const POP_KINDS: PopKind[] = POP_GROUPS.flatMap((g) => g.kinds);
+const EVENT_KINDS: string[] = [...HOLIDAY_KINDS, ...SPORT_KINDS];
+const isEventKind = (k: string): k is EventKind => EVENT_KINDS.includes(k);
 export const isPopKind = (k: string): k is PopKind => (POP_KINDS as string[]).includes(k);
 
 export const POP_LABELS: Record<PopKind, string> = {
@@ -31,7 +41,8 @@ export const POP_LABELS: Record<PopKind, string> = {
   vampire: 'Vampire', mummy: 'Mummy', werewolf: 'Werewolf', scarecrow: 'Scarecrow',
   pirate: 'Pirate', cowboy: 'Cowboy', viking: 'Viking', samurai: 'Samurai',
   chef: 'Chef', firefighter: 'Firefighter', doctor: 'Doctor', builder: 'Builder', scientist: 'Scientist',
-  rockstar: 'Rock star', popstar: 'Pop star', athlete: 'Athlete', gamer: 'Gamer',
+  rockstar: 'Rock star', popstar: 'Pop star', athlete: 'Basketball / soccer', gamer: 'Gamer',
+  ...EVENT_LABELS,
 };
 
 export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
@@ -40,20 +51,16 @@ export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
   pirate: { captain: 55, deckhand: 45 }, cowboy: { cowboy: 1 }, viking: { viking: 1 }, samurai: { samurai: 1 },
   chef: { chef: 1 }, firefighter: { firefighter: 1 }, doctor: { coat: 60, scrubs: 40 }, builder: { builder: 1 }, scientist: { scientist: 1 },
   rockstar: { rockstar: 1 }, popstar: { popstar: 1 }, athlete: { basketball: 50, soccer: 50 }, gamer: { gamer: 1 },
+  ...EVENT_VARIANTS,
 };
 
 // ---------------------------------------------------------------------------
 // Colors
 // ---------------------------------------------------------------------------
 
-const H = (...c: string[]) => c.map(hex);
-const BRIGHT = H('#c8202a', '#2050c0', '#1f8a3a', '#6a2aa8', '#e07020', '#1aa0a0', '#d0b020', '#1d1d22');
-const DARK = H('#1d1d22', '#2a1f3a', '#1f2e22', '#3a1418', '#22252c', '#2a2440');
-const randomHue = (rng: Rng, s: number, l: number) => hsl(randInt(rng, 0, 359), s, l);
-const distinct = (rng: Rng, list: RGB[], avoid: RGB[], min = 100) => pickDistinct(() => pick(rng, list), avoid, min);
-
 export function genPopColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: RGB) {
   const k = c.kind as PopKind;
+  if (isEventKind(k)) return genEventColors(rng, wild, c);
   const bright = () => (wild ? randomHue(rng, 70, 45) : pick(rng, BRIGHT));
   switch (k) {
     case 'superhero':
@@ -188,6 +195,7 @@ export function genPopColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: RGB)
 const HAIRLESS: PopKind[] = ['luchador', 'mummy', 'werewolf', 'scarecrow'];
 
 export function adaptPopHuman(rng: Rng, wild: boolean, kind: PopKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
+  if (isEventKind(kind)) return adaptEventHuman(rng, wild, kind, h, parts);
   if (parts.hair && HAIRLESS.includes(kind)) h.hair.style = 'bald';
   if (parts.face) {
     h.face.accessory = kind === 'rockstar' && rng() < 0.4 ? 'sunglasses' : 'none';
@@ -236,6 +244,7 @@ export function adaptPopHuman(rng: Rng, wild: boolean, kind: PopKind, h: HumanLi
 /** Re-roll buttons that visibly change something for this costume. */
 export function popRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit' | 'colors')[] {
   const k = c.kind as PopKind;
+  if (isEventKind(k)) return eventRerolls(c);
   if (k === 'mummy' || k === 'werewolf' || k === 'scarecrow') return ['outfit', 'colors'];
   if (k === 'luchador') return ['skin', 'face', 'outfit', 'colors'];
   if (k === 'superhero' && c.variant === 'cowl') return ['skin', 'outfit', 'colors'];
@@ -246,18 +255,6 @@ export function popRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit'
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
-
-const at = (b: Box, p: Px): [number, number] => {
-  const [fx, fy] = faceRect(b, p.face);
-  return [fx + p.x, fy + p.y];
-};
-const cloth = (c: RGB): Paint => ({ c, m: 'cloth' });
-const metal = (c: RGB): Paint => ({ c, m: 'metal' });
-const flat = (c: RGB): Paint => ({ c, m: 'flat' });
-const isSide = (p: Px) => p.face !== 'top' && p.face !== 'bottom';
-const mx = (x: number) => (x <= 3 ? x : 7 - x);
-const LEATHER = hex('#5a3a22');
-const BOOT = hex('#1d1a18');
 
 /** Chest emblems on the 8x12 body front: diamond, lightning bolt, star. */
 const EMBLEMS: string[][] = [
@@ -270,49 +267,14 @@ const emblemAt = (pattern: number, x: number, y: number, top = 2) => {
   return !!row && row[x] === '#';
 };
 
-/** 3x5 digits for jersey numbers. */
-const DIGITS = ['###,#.#,#.#,#.#,###', '.#.,##.,.#.,.#.,###', '###,..#,###,#..,###', '###,..#,.##,..#,###', '#.#,#.#,###,..#,..#',
-  '###,#..,###,..#,###', '###,#..,###,#.#,###', '###,..#,.#.,.#.,.#.', '###,#.#,###,#.#,###', '###,#.#,###,..#,###'].map((d) => d.split(','));
-const numberAt = (n: number, x: number, y: number, top: number) => {
-  const s = String(n);
-  const left = s.length === 1 ? 2 : 1;
-  const r = y - top;
-  if (r < 0 || r > 4) return false;
-  const dx = x - left;
-  if (s.length === 1) return dx >= 0 && dx <= 2 && DIGITS[+s][r][dx] === '#';
-  // two digits squeezed into 6 columns
-  if (dx >= 0 && dx <= 2) return DIGITS[+s[0]][r][dx] === '#';
-  if (dx >= 3 && dx <= 5) return DIGITS[+s[1]][r][dx - 3] === '#';
-  return false;
-};
-
 export function paintPopCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, seed: number) {
+  if (isEventKind(c.kind)) return paintEventCostume(paint, c, h, seed);
   const { main, alt, accent, glow } = c;
   const sd = seed & 0xffff;
   const arms = [B.rightArm, B.leftArm];
   const legs = [B.rightLeg, B.leftLeg];
   const skin: Paint = { c: h.skin, m: 'skin' };
-  const mot = (b: Box, p: Px, col: RGB, spread = 0.06): Paint => {
-    const [x, y] = at(b, p);
-    return cloth(mottle(col, x, y, sd, spread));
-  };
-  const plaid = (b: Box, p: Px, col: RGB): Paint => {
-    const [x, y] = at(b, p);
-    return cloth((x & 3) === 0 || (y & 3) === 0 ? scale(col, 0.62) : col);
-  };
-  /** A hat painted on the overlay: crown rows 0..crown on every side face, a brim row below it. */
-  const hat = (col: RGB, crown: number, brim: RGB | null, front?: (p: Px) => Paint | null) =>
-    paint(O.hat, (p) => {
-      if (p.face === 'bottom') return null;
-      if (p.face === 'top') return cloth(col);
-      if (p.face === 'front' && front) { const f = front(p); if (f) return f; }
-      if (p.y <= crown) return cloth(col);
-      if (brim && p.y === crown + 1) return cloth(brim);
-      return null;
-    }, false);
-  const coatTails = (col: RGB, rows: number) => {
-    for (const o of [O.rightPants, O.leftPants]) paint(o, (p) => (isSide(p) && p.y <= rows ? cloth(col) : null), false);
-  };
+  const { mot, plaid, hat, coatTails } = paintKit(paint, sd);
 
   switch (c.kind as PopKind) {
     // ----- Heroes -----

@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   knight: 'Knight', wizard: 'Wizard', ninja: 'Ninja',
   ...POP_LABELS,
   heroes: 'Any hero', spooky: 'Any spooky', adventure: 'Any adventurer', jobs: 'Any job', stars: 'Any star',
+  holidays: 'Any holiday', sports: 'Any sport',
   ...Object.fromEntries(MOB_GROUPS.map((g) => [`mob:${g.id}`, g.label])),
 };
 
