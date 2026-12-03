@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
-import { createRandomSkin, rerollsFor, themeIncludes, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
+import { createRandomSkin, kindOf, rerollsFor, themeIncludes, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
+import { MIX_PARTS, mixParts, type MixPart } from '../lib/mixSkin';
 
 export interface ReferenceItem {
   id: string;
@@ -36,6 +37,14 @@ interface SkinContextType {
   locks: RerollPart[];
   toggleLock: (part: RerollPart) => void;
   randomize: (part?: RerollPart) => void;
+  randomMode: 'whole' | 'mix';
+  setRandomMode: (mode: 'whole' | 'mix') => void;
+  mixThemes: Record<MixPart, Theme>;
+  setMixTheme: (part: MixPart, theme: Theme) => void;
+  mixLocks: MixPart[];
+  toggleMixLock: (part: MixPart) => void;
+  mixKinds: Record<MixPart, string | null>;
+  mix: (part?: MixPart) => void;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -148,6 +157,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [wildColors, setWildColors] = useState(false);
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
+  const [randomMode, setRandomMode] = useState<'whole' | 'mix'>('whole');
+  const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
+  const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
+  const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
 
   const toggleLock = useCallback((part: RerollPart) => {
     setLocks((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
@@ -168,10 +181,37 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
     loadSkin(tmp);
     setRandomSpec(spec);
+    const k = kindOf(spec);
+    setMixKinds({ head: k, body: k, arms: k, legs: k });
     // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
     const available = rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
   }, [wildColors, randomSpec, loadSkin, theme, locks]);
+
+
+  const setMixTheme = useCallback((part: MixPart, t: Theme) => setMixThemes((m) => ({ ...m, [part]: t })), []);
+  const toggleMixLock = useCallback((part: MixPart) => {
+    setMixLocks((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
+  }, []);
+
+  /** Re-roll one part, or every unlocked part, keeping the rest of the canvas as it is. */
+  const mix = useCallback((part?: MixPart) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const parts = part ? [part] : MIX_PARTS.filter((p) => !mixLocks.includes(p));
+    if (!parts.length) return;
+    const current = ctx.getImageData(0, 0, 64, 64).data;
+    const { pixels, kinds } = mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors });
+    const tmp = document.createElement('canvas');
+    tmp.width = 64;
+    tmp.height = 64;
+    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
+    loadSkin(tmp);
+    setMixKinds(kinds);
+    // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
+    setRandomSpec(null);
+    setLocks([]);
+  }, [mixLocks, mixKinds, mixThemes, wildColors, loadSkin]);
 
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
@@ -187,6 +227,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       undo, redo, saveHistory,
       clearCanvas, loadSkin,
       randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock, randomize,
+      randomMode, setRandomMode, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,

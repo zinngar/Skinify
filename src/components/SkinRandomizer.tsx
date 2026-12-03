@@ -1,15 +1,10 @@
 import React from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { ALL_MOBS, MOB_GROUPS, SCIFI_KINDS, FANTASY_KINDS, isCreature, isMobKind, kindOf, mobLabel, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
+import { ALL_MOBS, MOB_GROUPS, SCIFI_KINDS, FANTASY_KINDS, isCreature, isMobKind, kindOf, rerollsFor, type RerollPart, type Theme } from '../lib/randomSkin';
+import { themeLabel as label } from '../lib/themeLabels';
+import MixMatch from './MixMatch';
 
-const LABELS: Record<string, string> = {
-  human: 'Human', mob: 'Any mob', scifi: 'Any sci-fi', fantasy: 'Any fantasy', any: 'Surprise me',
-  astronaut: 'Astronaut', cyborg: 'Cyborg', robot: 'Robot', alien: 'Alien',
-  knight: 'Knight', wizard: 'Wizard', ninja: 'Ninja',
-  ...Object.fromEntries(MOB_GROUPS.map((g) => [`mob:${g.id}`, g.label])),
-};
-const label = (t: Theme) => LABELS[t] ?? mobLabel(t) ?? t;
 
 const CATEGORIES: { id: string; label: string; group: Theme; kinds: Theme[] }[] = [
   { id: 'human', label: 'Human', group: 'human', kinds: [] },
@@ -49,17 +44,50 @@ const chip = (active: boolean) =>
   }`;
 
 const SkinRandomizer: React.FC = () => {
-  const { randomize, randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock } = useSkin();
+  const { randomize, randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock, randomMode, setRandomMode } = useSkin();
   const category = categoryOf(theme);
   const kind: Theme = randomSpec ? kindOf(randomSpec) : 'human';
   const parts: RerollPart[] = randomSpec ? rerollsFor(randomSpec) : ['skin', 'hair', 'face', 'outfit', 'colors'];
   const creature = isCreature(randomSpec);
   const lockedNames = locks.map((p) => partLabel(p, kind, creature).label.toLowerCase());
   const mobPicked = isMobKind(theme);
+  const wildToggle = (
+    <label className="flex items-center gap-1.5 px-2 py-2 text-[11px] font-semibold text-zinc-400 cursor-pointer select-none" title="Allow fantasy skin tones and bright colors">
+      <input type="checkbox" checked={wildColors} onChange={(e) => setWildColors(e.target.checked)} className="w-4 h-4 accent-fuchsia-500" />
+      Wild
+    </label>
+  );
+  const modeSwitch = (
+    <div className="grid grid-cols-2 p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Randomizer mode">
+      {([['whole', 'Whole skin'], ['mix', 'Mix & match']] as const).map(([m, text]) => (
+        <button
+          key={m}
+          role="radio"
+          aria-checked={randomMode === m}
+          onClick={() => setRandomMode(m)}
+          className={`py-1.5 lg:py-1 rounded-md text-[11px] font-bold transition-colors ${
+            randomMode === m ? 'bg-zinc-700 text-white shadow' : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (randomMode === 'mix') {
+    return (
+      <div className="flex flex-col gap-3">
+        {modeSwitch}
+        <MixMatch wildToggle={wildToggle} />
+      </div>
+    );
+  }
   const allLocked = !!randomSpec && parts.every((p) => locks.includes(p));
 
   return (
     <div className="flex flex-col gap-3">
+      {modeSwitch}
       {/* Theme: category, then a specific kind */}
       <div className="flex flex-col gap-1.5">
         <div className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-0.5 lg:flex-wrap lg:overflow-visible" role="radiogroup" aria-label="Theme category">
@@ -115,10 +143,7 @@ const SkinRandomizer: React.FC = () => {
           <Dices size={18} />
           {buttonText(theme)}
         </button>
-        <label className="flex items-center gap-1.5 px-2 py-2 text-[11px] font-semibold text-zinc-400 cursor-pointer select-none" title="Allow fantasy skin tones and bright colors">
-          <input type="checkbox" checked={wildColors} onChange={(e) => setWildColors(e.target.checked)} className="w-4 h-4 accent-fuchsia-500" />
-          Wild
-        </label>
+        {wildToggle}
       </div>
       {locks.length > 0 && (
         <p className="-mt-1.5 text-[11px] text-amber-400/90 flex items-center gap-1">
