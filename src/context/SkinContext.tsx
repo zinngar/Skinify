@@ -26,6 +26,7 @@ interface SkinContextType {
   redo: () => void;
   saveHistory: () => void;
   clearCanvas: () => void;
+  loadSkin: (source: CanvasImageSource) => void;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -84,8 +85,6 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       const current = historyRef.current.pop()!;
       redoRef.current.push(current);
       const previous = historyRef.current[historyRef.current.length - 1];
-      setSkinData(previous);
-
       const img = new Image();
       img.onload = () => {
         const ctx = canvasRef.current?.getContext('2d');
@@ -93,6 +92,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
           ctx.clearRect(0, 0, 64, 64);
           ctx.drawImage(img, 0, 0);
         }
+        setSkinData(previous);
       };
       img.src = previous;
     }
@@ -102,8 +102,6 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (redoRef.current.length > 0) {
       const next = redoRef.current.pop()!;
       historyRef.current.push(next);
-      setSkinData(next);
-
       const img = new Image();
       img.onload = () => {
         const ctx = canvasRef.current?.getContext('2d');
@@ -111,6 +109,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
           ctx.clearRect(0, 0, 64, 64);
           ctx.drawImage(img, 0, 0);
         }
+        setSkinData(next);
       };
       img.src = next;
     }
@@ -127,6 +126,15 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     }
   }, [saveHistory]);
 
+  /** Replace the whole skin with a 64x64 image (undoable). */
+  const loadSkin = useCallback((source: CanvasImageSource) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.drawImage(source, 0, 0, 64, 64);
+    saveHistory();
+  }, [saveHistory]);
+
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
   }, []);
@@ -139,7 +147,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
-      clearCanvas,
+      clearCanvas, loadSkin,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,

@@ -54,7 +54,7 @@ const ReferenceManager: React.FC = () => {
               <span className="text-sm font-medium">Skin Template</span>
               <button
                 onClick={() => setTemplateVisible(!templateVisible)}
-                className={templateVisible ? 'text-blue-400' : 'text-zinc-500'}
+                className={`p-2 -m-2 ${templateVisible ? 'text-blue-400' : 'text-zinc-500'}`}
               >
                 {templateVisible ? <Eye size={16} /> : <EyeOff size={16} />}
               </button>
@@ -64,7 +64,7 @@ const ReferenceManager: React.FC = () => {
                 type="range" min="0" max="1" step="0.01"
                 value={templateOpacity}
                 onChange={(e) => setTemplateOpacity(parseFloat(e.target.value))}
-                className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                className="w-full h-2 lg:h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
               />
             )}
           </div>
@@ -74,10 +74,10 @@ const ReferenceManager: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm truncate flex-1 font-medium">{ref.name}</span>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => updateRef(ref.id, { visible: !ref.visible })} className="text-zinc-400 hover:text-white transition-colors">
+                  <button onClick={() => updateRef(ref.id, { visible: !ref.visible })} className="p-2 text-zinc-400 hover:text-white transition-colors">
                     {ref.visible ? <Eye size={16} /> : <EyeOff size={16} />}
                   </button>
-                  <button onClick={() => removeRef(ref.id)} className="text-zinc-400 hover:text-red-400 transition-colors">
+                  <button onClick={() => removeRef(ref.id)} className="p-2 text-zinc-400 hover:text-red-400 transition-colors">
                     <X size={16} />
                   </button>
                 </div>
@@ -89,7 +89,7 @@ const ReferenceManager: React.FC = () => {
                   type="range" min="0" max="1" step="0.01"
                   value={ref.opacity}
                   onChange={(e) => updateRef(ref.id, { opacity: parseFloat(e.target.value) })}
-                  className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                  className="w-full h-2 lg:h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-500"
                 />
               </div>
 
@@ -99,7 +99,7 @@ const ReferenceManager: React.FC = () => {
                   type="range" min="0.1" max="4" step="0.1"
                   value={ref.scale}
                   onChange={(e) => updateRef(ref.id, { scale: parseFloat(e.target.value) })}
-                  className="w-full h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                  className="w-full h-2 lg:h-1.5 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                 />
               </div>
 
@@ -109,7 +109,7 @@ const ReferenceManager: React.FC = () => {
                   <input
                     type="number" value={ref.x}
                     onChange={(e) => updateRef(ref.id, { x: parseInt(e.target.value) })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-2 lg:py-1 text-base lg:text-xs"
                   />
                 </div>
                 <div className="flex-1 space-y-1">
@@ -117,7 +117,7 @@ const ReferenceManager: React.FC = () => {
                   <input
                     type="number" value={ref.y}
                     onChange={(e) => updateRef(ref.id, { y: parseInt(e.target.value) })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-2 lg:py-1 text-base lg:text-xs"
                   />
                 </div>
               </div>

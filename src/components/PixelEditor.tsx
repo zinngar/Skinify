@@ -1,18 +1,33 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import { Minus, Plus, Grid3x3, Maximize } from 'lucide-react';
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 40;
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
+
+type Point = { x: number; y: number };
 import { useSkin } from '../context/SkinContext';
 
 const PixelEditor: React.FC = () => {
   const {
     brushColor, tool, brushSize,
-    canvasRef: hiddenCanvasRef,
+    canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
   } = useSkin();
 
   const displayCanvasRef = useRef<HTMLCanvasElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(8);
-  const [isDrawing, setIsDrawing] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const backingSize = Math.min(4096, Math.round(64 * zoom * dpr));
+
+  // Pointer / gesture state (refs: they change on every move and must not re-render)
+  const pointers = useRef<Map<number, Point>>(new Map());
+  const stroke = useRef<{ id: number; last: Point; snapshot: ImageData | null } | null>(null);
+  const pinch = useRef<{ dist: number; zoom: number; mid: Point; scroll: Point } | null>(null);
+  const pendingScroll = useRef<Point | null>(null);
 
   // Cache for loaded images
   const imageCache = useRef<Map<string, HTMLImageElement>>(new Map());
@@ -56,13 +71,16 @@ const PixelEditor: React.FC = () => {
     const ctx = displayCanvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
+    const size = displayCanvas.width;
+    const px = size / 64;
+
+    ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
 
     // Draw Template if visible
     if (templateVisible && templateImgRef.current) {
       ctx.globalAlpha = templateOpacity;
-      ctx.drawImage(templateImgRef.current, 0, 0, 64, 64, 0, 0, displayCanvas.width, displayCanvas.height);
+      ctx.drawImage(templateImgRef.current, 0, 0, 64, 64, 0, 0, size, size);
       ctx.globalAlpha = 1.0;
     }
 
@@ -72,81 +90,223 @@ const PixelEditor: React.FC = () => {
         const img = imageCache.current.get(ref.url);
         if (img && img.complete && img.width > 0) {
           ctx.globalAlpha = ref.opacity;
-          const drawW = 64 * zoom * ref.scale;
+          const drawW = size * ref.scale;
           const drawH = (img.height / img.width) * drawW;
-          ctx.drawImage(img, ref.x * zoom, ref.y * zoom, drawW, drawH);
+          ctx.drawImage(img, ref.x * px, ref.y * px, drawW, drawH);
           ctx.globalAlpha = 1.0;
         }
       }
     });
 
     // Draw actual skin
-    ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, displayCanvas.width, displayCanvas.height);
+    ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, size, size);
 
-    if (showGrid) {
+    if (showGrid && px >= 3) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.lineWidth = 0.5;
-      const step = displayCanvas.width / 64;
+      ctx.lineWidth = Math.max(0.5, dpr * 0.5);
+      ctx.beginPath();
       for (let i = 0; i <= 64; i++) {
-        ctx.beginPath();
-        ctx.moveTo(i * step, 0);
-        ctx.lineTo(i * step, displayCanvas.height);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, i * step);
-        ctx.lineTo(displayCanvas.width, i * step);
-        ctx.stroke();
+        const p = Math.round(i * px) + 0.5;
+        ctx.moveTo(p, 0);
+        ctx.lineTo(p, size);
+        ctx.moveTo(0, p);
+        ctx.lineTo(size, p);
       }
+      ctx.stroke();
     }
-  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, zoom]);
+  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr]);
 
+  // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
     updateDisplay();
-  }, [updateDisplay, hiddenCanvasRef]);
+  }, [updateDisplay, backingSize, skinData]);
 
-  const getCoordinates = (e: React.MouseEvent | React.TouchEvent) => {
+  // Fit the skin to the available space on first layout
+  const fitToScreen = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const avail = Math.min(el.clientWidth, el.clientHeight) - 24;
+    if (avail > 0) setZoom(clampZoom(Math.floor(avail / 64)));
+  }, []);
+
+  useLayoutEffect(() => {
+    fitToScreen();
+  }, [fitToScreen]);
+
+  // Keep the pinch focal point in place after a zoom change
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el && pendingScroll.current) {
+      el.scrollLeft = pendingScroll.current.x;
+      el.scrollTop = pendingScroll.current.y;
+      pendingScroll.current = null;
+    }
+  }, [zoom]);
+
+  // Ctrl/Cmd + wheel (and trackpad pinch) zoom. Needs a non-passive listener.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom(z => clampZoom(z + (e.deltaY < 0 ? 1 : -1)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const toPixel = (clientX: number, clientY: number): Point | null => {
     const canvas = displayCanvasRef.current;
     if (!canvas) return null;
-
     const rect = canvas.getBoundingClientRect();
-    let clientX, clientY;
-
-    if ('touches' in e) {
-      clientX = (e as React.TouchEvent).touches[0].clientX;
-      clientY = (e as React.TouchEvent).touches[0].clientY;
-    } else {
-      clientX = (e as React.MouseEvent).clientX;
-      clientY = (e as React.MouseEvent).clientY;
-    }
-
-    const x = Math.floor(((clientX - rect.left) / rect.width) * 64);
-    const y = Math.floor(((clientY - rect.top) / rect.height) * 64);
-
-    return { x, y };
+    return {
+      x: Math.floor(((clientX - rect.left) / rect.width) * 64),
+      y: Math.floor(((clientY - rect.top) / rect.height) * 64),
+    };
   };
 
-  const draw = (x: number, y: number) => {
-    const hiddenCanvas = hiddenCanvasRef.current;
-    if (!hiddenCanvas || x < 0 || x >= 64 || y < 0 || y >= 64) return;
-    const ctx = hiddenCanvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
+  const getCtx = () =>
+    hiddenCanvasRef.current?.getContext('2d', { willReadFrequently: true }) ?? null;
 
+  const paintAt = (ctx: CanvasRenderingContext2D, x: number, y: number) => {
+    if (x < 0 || x >= 64 || y < 0 || y >= 64) return;
+    const off = Math.floor(brushSize / 2);
     if (tool === 'brush') {
       ctx.fillStyle = brushColor;
-      ctx.fillRect(x - Math.floor(brushSize/2), y - Math.floor(brushSize/2), brushSize, brushSize);
+      ctx.fillRect(x - off, y - off, brushSize, brushSize);
     } else if (tool === 'eraser') {
-      ctx.clearRect(x - Math.floor(brushSize/2), y - Math.floor(brushSize/2), brushSize, brushSize);
+      ctx.clearRect(x - off, y - off, brushSize, brushSize);
     } else if (tool === 'picker') {
       const data = ctx.getImageData(x, y, 1, 1).data;
       if (data[3] > 0) {
         const hex = '#' + Array.from(data.slice(0, 3)).map(b => b.toString(16).padStart(2, '0')).join('');
         setBrushColor(hex);
       }
-    } else if (tool === 'fill') {
-      floodFill(ctx, x, y, brushColor);
+    }
+  };
+
+  // Bresenham line so fast strokes don't leave gaps
+  const paintLine = (ctx: CanvasRenderingContext2D, a: Point, b: Point) => {
+    let { x, y } = a;
+    const dx = Math.abs(b.x - x), dy = -Math.abs(b.y - y);
+    const sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      paintAt(ctx, x, y);
+      if (x === b.x && y === b.y) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x += sx; }
+      if (e2 <= dx) { err += dx; y += sy; }
+    }
+  };
+
+  const startPinch = () => {
+    const el = scrollRef.current;
+    const [p1, p2] = [...pointers.current.values()];
+    if (!el || !p1 || !p2) return;
+    pinch.current = {
+      dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1,
+      zoom,
+      mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+      scroll: { x: el.scrollLeft, y: el.scrollTop },
+    };
+  };
+
+  const cancelStroke = () => {
+    // A second finger landed: undo the dot the first finger made and switch to pinch/pan
+    const s = stroke.current;
+    if (s?.snapshot) {
+      getCtx()?.putImageData(s.snapshot, 0, 0);
+      updateDisplay();
+    }
+    stroke.current = null;
+  };
+
+  const endStroke = () => {
+    if (stroke.current) {
+      stroke.current = null;
+      saveHistory();
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.current.size === 2 && e.pointerType === 'touch') {
+      cancelStroke();
+      startPinch();
+      return;
+    }
+    if (pointers.current.size > 1 || e.target !== displayCanvasRef.current) return;
+
+    const ctx = getCtx();
+    const p = toPixel(e.clientX, e.clientY);
+    if (!ctx || !p) return;
+
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+
+    if (tool === 'fill') {
+      if (p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64) {
+        floodFill(ctx, p.x, p.y, brushColor);
+        updateDisplay();
+        saveHistory();
+      }
+      return;
     }
 
+    stroke.current = { id: e.pointerId, last: p, snapshot: ctx.getImageData(0, 0, 64, 64) };
+    paintAt(ctx, p.x, p.y);
     updateDisplay();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    const pz = pinch.current;
+    const el = scrollRef.current;
+    if (pz && el && pointers.current.size >= 2) {
+      const [p1, p2] = [...pointers.current.values()];
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      const newZoom = clampZoom(pz.zoom * (dist / pz.dist));
+      const rect = el.getBoundingClientRect();
+      // Content point under the original midpoint, in "skin pixel" units
+      const cx = (pz.scroll.x + pz.mid.x - rect.left) / pz.zoom;
+      const cy = (pz.scroll.y + pz.mid.y - rect.top) / pz.zoom;
+      const target = {
+        x: cx * newZoom - (mid.x - rect.left),
+        y: cy * newZoom - (mid.y - rect.top),
+      };
+      if (newZoom !== zoom) {
+        pendingScroll.current = target;
+        setZoom(newZoom);
+      } else {
+        el.scrollLeft = target.x;
+        el.scrollTop = target.y;
+      }
+      return;
+    }
+
+    const s = stroke.current;
+    if (!s || s.id !== e.pointerId) return;
+    const ctx = getCtx();
+    const p = toPixel(e.clientX, e.clientY);
+    if (!ctx || !p || (p.x === s.last.x && p.y === s.last.y)) return;
+    paintLine(ctx, s.last, p);
+    s.last = p;
+    updateDisplay();
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null;
+      return;
+    }
+    if (stroke.current?.id === e.pointerId) endStroke();
   };
 
   const floodFill = (ctx: CanvasRenderingContext2D, x: number, y: number, fillColor: string) => {
@@ -198,69 +358,57 @@ const PixelEditor: React.FC = () => {
     return [r, g, b, 255];
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDrawing(true);
-    const coords = getCoordinates(e);
-    if (coords) draw(coords.x, coords.y);
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDrawing) return;
-    const coords = getCoordinates(e);
-    if (coords) draw(coords.x, coords.y);
-  };
-
-  const handleMouseUp = () => {
-    if (isDrawing) {
-      setIsDrawing(false);
-      saveHistory();
-    }
-  };
+  const btn = 'w-9 h-9 lg:w-8 lg:h-8 flex items-center justify-center bg-zinc-700 rounded hover:bg-zinc-600 active:bg-zinc-500 transition-colors';
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="flex gap-4 p-2 bg-zinc-800/50 rounded-xl border border-zinc-700 shadow-inner">
-        <div className="flex items-center gap-2 px-2 border-r border-zinc-700">
-           <span className="text-xs font-bold text-zinc-500 uppercase">View</span>
-           <button
-            onClick={() => setZoom(Math.max(1, zoom - 1))}
-            className="w-8 h-8 flex items-center justify-center bg-zinc-700 rounded hover:bg-zinc-600 transition-colors"
-          >
-            -
+    <div className="flex flex-col items-center gap-2 lg:gap-4 w-full flex-1 min-h-0">
+      <div className="flex items-center gap-2 lg:gap-4 p-1.5 lg:p-2 bg-zinc-800/50 rounded-xl border border-zinc-700 shadow-inner">
+        <div className="flex items-center gap-1.5 lg:gap-2 pr-2 border-r border-zinc-700">
+          <span className="hidden sm:inline text-xs font-bold text-zinc-500 uppercase px-1">View</span>
+          <button onClick={() => setZoom(z => clampZoom(z - 1))} className={btn} aria-label="Zoom out">
+            <Minus size={14} />
           </button>
           <span className="text-xs font-mono w-8 text-center">{zoom}x</span>
-          <button
-            onClick={() => setZoom(Math.min(20, zoom + 1))}
-            className="w-8 h-8 flex items-center justify-center bg-zinc-700 rounded hover:bg-zinc-600 transition-colors"
-          >
-            +
+          <button onClick={() => setZoom(z => clampZoom(z + 1))} className={btn} aria-label="Zoom in">
+            <Plus size={14} />
+          </button>
+          <button onClick={fitToScreen} className={btn} aria-label="Fit to screen" title="Fit to screen">
+            <Maximize size={14} />
           </button>
         </div>
 
         <button
           onClick={() => setShowGrid(!showGrid)}
-          className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+          className={`flex items-center gap-1.5 px-3 h-9 lg:h-8 rounded-lg text-sm font-medium transition-all ${
             showGrid ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/20' : 'bg-zinc-700 text-zinc-300 hover:bg-zinc-600'
           }`}
         >
-          {showGrid ? 'Grid On' : 'Grid Off'}
+          <Grid3x3 size={14} />
+          <span>{showGrid ? 'Grid On' : 'Grid Off'}</span>
         </button>
       </div>
 
       <div
-        className="relative group border-8 border-zinc-800 rounded-lg bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAAXNSR0IArs4c6QAAACpJREFUGFdjZEACJycnh/9AAsSByYByYByYByYByYByYByYByYByYByYADvEwkL8X4pXAAAAABJRU5ErkJggg==')] bg-repeat shadow-2xl overflow-hidden"
-        style={{ width: 64 * zoom, height: 64 * zoom }}
+        ref={scrollRef}
+        className="flex flex-1 min-h-0 w-full overflow-auto touch-none select-none"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onContextMenu={(e) => e.preventDefault()}
       >
-        <canvas
-          ref={displayCanvasRef}
-          width={64 * zoom}
-          height={64 * zoom}
-          className="pixel-canvas cursor-crosshair touch-none"
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-        />
+        <div
+          className="m-auto shrink-0 box-content border-2 lg:border-8 border-zinc-800 rounded-lg bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAAXNSR0IArs4c6QAAACpJREFUGFdjZEACJycnh/9AAsSByYByYByYByYByYByYByYByYByYByYADvEwkL8X4pXAAAAABJRU5ErkJggg==')] bg-repeat shadow-2xl overflow-hidden"
+          style={{ width: 64 * zoom, height: 64 * zoom }}
+        >
+          <canvas
+            ref={displayCanvasRef}
+            width={backingSize}
+            height={backingSize}
+            className="pixel-canvas block cursor-crosshair touch-none"
+            style={{ width: 64 * zoom, height: 64 * zoom }}
+          />
+        </div>
       </div>
     </div>
   );

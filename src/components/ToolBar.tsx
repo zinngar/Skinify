@@ -1,13 +1,15 @@
 import React from 'react';
 import { useSkin } from '../context/SkinContext';
-import { Paintbrush, Eraser, Pipette, PaintBucket, Undo, Redo, Download, Upload, Trash2, Camera } from 'lucide-react';
+import { TOOLS, exportSkin } from '../lib/tools';
+import { loadImage, normalizeSkin } from '../lib/skin';
+import { Undo, Redo, Download, Upload, Trash2, Camera } from 'lucide-react';
 import { ColorPicker, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
-const ToolBar: React.FC = () => {
+const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
-    setSkinData, saveHistory, canvasRef, clearCanvas, resetCamera
+    loadSkin, canvasRef, clearCanvas, resetCamera
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
 
@@ -17,47 +19,20 @@ const ToolBar: React.FC = () => {
     setBrushColor(newColor.hex);
   };
 
-  const handleDownload = () => {
-    const canvas = canvasRef.current;
-    if (canvas) {
-      const link = document.createElement('a');
-      link.download = 'minecraft-skin.png';
-      link.href = canvas.toDataURL();
-      link.click();
-    }
-  };
+  const handleDownload = () => exportSkin(canvasRef.current);
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const data = event.target?.result as string;
-        const img = new Image();
-        img.onload = () => {
-          const canvas = canvasRef.current;
-          if (canvas) {
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.clearRect(0, 0, 64, 64);
-              ctx.drawImage(img, 0, 0, 64, 64);
-              saveHistory();
-              setSkinData(canvas.toDataURL());
-            }
-          }
-        };
-        img.src = data;
-      };
-      reader.readAsDataURL(file);
-    }
+    e.target.value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    loadImage(url, false)
+      .then(img => loadSkin(normalizeSkin(img)))
+      .catch(() => alert('Could not read that image.'))
+      .finally(() => URL.revokeObjectURL(url));
   };
 
-  const tools = [
-    { id: 'brush', icon: Paintbrush, label: 'Brush' },
-    { id: 'eraser', icon: Eraser, label: 'Eraser' },
-    { id: 'picker', icon: Pipette, label: 'Picker' },
-    { id: 'fill', icon: PaintBucket, label: 'Fill' },
-  ] as const;
+  const tools = TOOLS;
 
   const palette = [
     '#ff0000', '#ff8800', '#ffff00', '#00ff00',
@@ -68,7 +43,7 @@ const ToolBar: React.FC = () => {
   ];
 
   return (
-    <div className="flex flex-col gap-6 p-4 bg-zinc-900 border-r border-zinc-800 w-80 h-full overflow-y-auto">
+    <div className={`flex flex-col gap-6 p-4 bg-zinc-900 overflow-y-auto ${className}`}>
       <div className="space-y-4">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Tools</h3>
         <div className="grid grid-cols-2 gap-2">
@@ -91,7 +66,7 @@ const ToolBar: React.FC = () => {
 
       <div className="space-y-4">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Quick Palette</h3>
-        <div className="grid grid-cols-8 gap-1.5">
+        <div className="grid grid-cols-10 lg:grid-cols-8 gap-1.5">
           {palette.map((c) => (
             <button
               key={c}
@@ -101,7 +76,7 @@ const ToolBar: React.FC = () => {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 setColor({ ...color, hex: c } as any);
               }}
-              className="w-full aspect-square rounded-sm border border-zinc-800 hover:scale-110 transition-transform"
+              className={`w-full aspect-square rounded-sm border border-zinc-800 hover:scale-110 transition-transform ${brushColor.toLowerCase() === c ? 'ring-2 ring-blue-400' : ''}`}
               style={{ backgroundColor: c }}
               title={c}
             />

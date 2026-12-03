@@ -8,6 +8,9 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Stop pull-to-refresh / rubber-banding while drawing on mobile */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 code {

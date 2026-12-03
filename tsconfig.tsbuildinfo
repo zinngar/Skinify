@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/PixelEditor.tsx","./src/components/ReferenceManager.tsx","./src/components/SkinViewer3D.tsx","./src/components/ToolBar.tsx","./src/context/SkinContext.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/PixelEditor.tsx","./src/components/ReferenceManager.tsx","./src/components/SkinSearch.tsx","./src/components/SkinViewer3D.tsx","./src/components/ToolBar.tsx","./src/context/SkinContext.tsx","./src/hooks/useMediaQuery.ts","./src/lib/skin.ts","./src/lib/tools.ts"],"version":"5.9.3"}
