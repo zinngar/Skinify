@@ -52,7 +52,8 @@ interface Features {
 
 /**
  * Front faces, top row first. Legend: . fur, d darker fur, l muzzle/belly color, e eye color,
- * k near-black, w white, p pink, W whisker (contrasts with the fur), B white blaze on some horses.
+ * k near-black, w white, p pink, W whisker (contrasts with the fur), B white blaze on some horses,
+ * a alt color, g glow color, h hood (cloth color), n nose (shaded fur), S stubble, c accent.
  */
 const FACES = {
   wolf: ['........', '........', '.dd..dd.', '.wk..kw.', '...ll...', '..llll..', '..lkkl..', '...dd...'],
@@ -68,6 +69,31 @@ const FACES = {
   armadillo: ['........', '........', '........', '.k....k.', '...pp...', '...pp...', '...pp...', '...kk...'],
   sniffer: ['........', '........', '........', '.e....e.', '..llll..', '.llllll.', '.lkllkl.', '..llll..'],
   dolphin: ['........', '........', '........', '.k....k.', '........', '..llll..', '..dddd..', '..llll..'],
+  // water
+  cod: ['........', '........', '........', 'ek....ke', '........', '...dd...', '..dkkd..', 'lllddlll'],
+  salmon: ['........', '........', '........', '.wk..kw.', '........', '........', '.dkkkkd.', '..dddd..'],
+  tropical: ['...aa...', '...aa...', '...aa...', 'wk.aa.kw', '...aa...', '...aa...', '..dkkd..', '...aa...'],
+  puffer: ['........', '.ww..ww.', '.wk..kw.', '........', '........', '...cc...', '...kk...', '........'],
+  axolotl: ['........', '........', '........', 'k......k', '........', '........', '.d....d.', '..dddd..'],
+  turtle: ['........', '........', '........', '.wk..kw.', '........', '........', '.dddddd.', '........'],
+  frog: ['.ww..ww.', '.wk..kw.', '........', '........', '........', 'dddddddd', '.llllll.', '........'],
+  squid: ['........', '........', '........', 'wwk..kww', '........', '........', '...kk...', '..d..d..'],
+  glowSquid: ['........', '........', '........', 'ggk..kgg', '........', '........', '...kk...', '..d..d..'],
+  // bugs
+  endermite: ['........', '........', '........', 'gg....gg', 'gg....gg', '........', '.k....k.', '..k..k..'],
+  silverfish: ['........', '........', '........', '.k....k.', '........', '........', '.d....d.', '..d..d..'],
+  // flying things
+  vex: ['........', '........', '.dd..dd.', '.gg..gg.', '........', '...kk...', '...kk...', '........'],
+  bat: ['........', '........', '........', '.e....e.', '........', '...pp...', '..w..w..', '........'],
+  // people
+  villager: ['........', '........', '.dddddd.', '.we..ew.', '...nn...', '..nnnn..', '..nnnn..', '...nn...'],
+  trader: ['hhhhhhhh', 'h......h', 'h.dddd.h', 'hwe..ewh', 'h..nn..h', '..nnnn..', '..nnnn..', '...nn...'],
+  zombieVillager: ['........', '........', '.dddddd.', '.dg..gd.', '...nn...', '..nnnn..', '..nnnn..', '.k.nn.k.'],
+  pillager: ['........', '........', '.dddddd.', '.we..ew.', '...nn...', '.S.nn.S.', '.SSnnSS.', '..SSSS..'],
+  vindicator: ['........', '........', 'dd....dd', '.dd..dd.', '.we..ew.', '...nn...', '...nn...', '..kkkk..'],
+  evoker: ['hhhhhhhh', 'hh....hh', 'h.dddd.h', 'hwe..ewh', 'h..nn..h', 'h..nn..h', '...nn...', '..cccc..'],
+  strider: ['........', '.ww..ww.', '.kk..kk.', '........', '........', '.kkkkkk.', '.kwkkwk.', '........'],
+  snowman: ['........', '........', '........', '.kk..kk.', '.kk..kk.', '...cc...', '.k....k.', '..kkkk..'],
 };
 
 interface Variant {
@@ -110,8 +136,8 @@ const PROFESSION: HSL[] = [[45, 50, 60], [0, 0, 90], [0, 0, 18], [275, 40, 40], 
 export const MOB_DEFS: MobDef[] = [
   // ----- Hostile -----
   { id: 'zombie_villager', label: 'Zombie villager', group: 'hostile',
-    f: { tex: 'mottle', eyes: 'glow', snout: 'nose', brow: true, outfit: 'robe', limbs: 'hands' },
-    variants: [v('farmer', [100, 32, 40], { cloth: ROBES, cloth2: PROFESSION, eye: [[130, 70, 35], [0, 70, 40]] })] },
+    f: { tex: 'mottle', eyes: 'glow', face: 'zombieVillager', outfit: 'robe', limbs: 'hands' },
+    variants: [v('farmer', [100, 32, 40], { cloth: ROBES, cloth2: PROFESSION, eye: [[130, 70, 35], [0, 70, 40]], glow: [0, 75, 45] })] },
   { id: 'witch', label: 'Witch', group: 'hostile',
     f: { tex: 'smooth', eyes: 'white', snout: 'nose', chin: 'wart', head: 'witchHat', outfit: 'robe', limbs: 'hands' },
     variants: [v('witch', [28, 35, 62], { cloth: [[275, 35, 22], [280, 30, 18], [160, 30, 20]], cloth2: [[110, 50, 35]], accent: [110, 55, 40], eye: [[275, 50, 40], [110, 60, 35]] })] },
@@ -119,23 +145,23 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'slime', eyes: 'big', mouth: 'line', limbs: 'same' },
     variants: [v('green', [105, 55, 55], { eye: [100, 60, 18] })] },
   { id: 'silverfish', label: 'Silverfish', group: 'hostile',
-    f: { tex: 'scales', eyes: 'dot', head: 'antennae', pattern: 'rings', limbs: 'same' },
+    f: { tex: 'scales', eyes: 'dot', face: 'silverfish', head: 'antennae', pattern: 'rings', limbs: 'same' },
     variants: [v('stone', [210, 6, 58], { alt: [210, 6, 42], accent: [210, 6, 35] })] },
   { id: 'phantom', label: 'Phantom', group: 'hostile',
     f: { tex: 'scales', eyes: 'glow', mouth: 'teeth', back: 'wings', limbs: 'claws' },
     variants: [v('night', [222, 40, 30], { alt: [222, 30, 42], glow: [120, 85, 60] })] },
   { id: 'pillager', label: 'Pillager', group: 'hostile',
-    f: { tex: 'smooth', eyes: 'white', snout: 'nose', brow: true, outfit: 'tunic', limbs: 'hands' },
+    f: { tex: 'smooth', eyes: 'white', face: 'pillager', outfit: 'tunic', limbs: 'hands' },
     variants: [v('pillager', [200, 6, 58], { cloth: [[30, 25, 28], [25, 20, 22]], cloth2: [[0, 0, 35]], eye: [[0, 0, 15]] })] },
   { id: 'vindicator', label: 'Vindicator', group: 'hostile',
-    f: { tex: 'smooth', eyes: 'angry', snout: 'nose', brow: true, outfit: 'tunic', limbs: 'hands' },
+    f: { tex: 'smooth', eyes: 'angry', face: 'vindicator', outfit: 'tunic', limbs: 'hands' },
     variants: [v('vindicator', [200, 6, 58], { cloth: [[200, 10, 24]], cloth2: [[0, 0, 14]], eye: [[160, 50, 30]] })] },
   { id: 'evoker', label: 'Evoker', group: 'hostile',
-    f: { tex: 'smooth', eyes: 'white', snout: 'nose', brow: true, outfit: 'robe', limbs: 'hands' },
+    f: { tex: 'smooth', eyes: 'white', face: 'evoker', outfit: 'robe', limbs: 'hands' },
     variants: [v('evoker', [200, 6, 58], { cloth: [[0, 0, 14]], cloth2: [[45, 80, 50]], accent: [45, 80, 50], eye: [[0, 0, 15]] })] },
   { id: 'vex', label: 'Vex', group: 'hostile',
-    f: { tex: 'smooth', eyes: 'glow', mouth: 'line', back: 'wings', limbs: 'same' },
-    variants: [v('vex', [210, 15, 75], { alt: [200, 40, 88], glow: [0, 80, 55] }), v('charging', [210, 15, 75], { alt: [200, 40, 88], glow: [0, 90, 50], f: { mouth: 'teeth' } })] },
+    f: { tex: 'smooth', eyes: 'glow', face: 'vex', back: 'wings', limbs: 'same' },
+    variants: [v('vex', [210, 15, 75], { alt: [200, 40, 88], glow: [0, 80, 55] }), v('charging', [210, 15, 75], { alt: [200, 40, 88], glow: [0, 90, 50] })] },
   { id: 'ravager', label: 'Ravager', group: 'hostile',
     f: { tex: 'fur', eyes: 'glow', snout: 'muzzle', mouth: 'tusks', head: 'horns', limbs: 'hooves' },
     variants: [v('ravager', [30, 10, 30], { belly: [30, 10, 22], accent: [40, 15, 72], glow: [0, 0, 85] })] },
@@ -175,12 +201,12 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'fur', pattern: 'patches', eyes: 'glow', snout: 'pig', mouth: 'tusks', head: 'ears', limbs: 'hooves' },
     variants: [v('zoglin', [350, 40, 70], { alt: [100, 30, 45], belly: [350, 35, 60], accent: [40, 20, 85], glow: [0, 80, 50] })] },
   { id: 'strider', label: 'Strider', group: 'nether',
-    f: { tex: 'fur', eyes: 'dot', mouth: 'teeth', limbs: 'same' },
+    f: { tex: 'fur', eyes: 'dot', face: 'strider', limbs: 'same' },
     variants: [v('warm', [0, 65, 45], { w: 3 }), v('cold', [270, 20, 55]), v('saddled', [0, 65, 45], { f: { back: 'saddle' } })] },
 
   // ----- End -----
   { id: 'endermite', label: 'Endermite', group: 'end',
-    f: { tex: 'scales', pattern: 'rings', eyes: 'glow', head: 'antennae', limbs: 'same' },
+    f: { tex: 'scales', pattern: 'rings', eyes: 'glow', face: 'endermite', head: 'antennae', limbs: 'same' },
     variants: [v('endermite', [270, 35, 20], { alt: [270, 30, 30], accent: [270, 25, 15], glow: [290, 80, 60] })] },
   { id: 'shulker', label: 'Shulker', group: 'end',
     f: { tex: 'smooth', eyes: 'dot', head: 'shell', back: 'shell', limbs: 'same' },
@@ -197,16 +223,16 @@ export const MOB_DEFS: MobDef[] = [
     f: { tex: 'scales', pattern: 'patches', eyes: 'single', spikes: true, limbs: 'fins' },
     variants: [v('elder', [40, 10, 80], { alt: [270, 25, 55], accent: [40, 15, 92], eye: [[270, 40, 35]] })] },
   { id: 'squid', label: 'Squid', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'white', limbs: 'tentacles' },
+    f: { tex: 'smooth', eyes: 'white', face: 'squid', limbs: 'tentacles' },
     variants: [v('squid', [215, 40, 26], { alt: [215, 35, 36], eye: [[0, 0, 10]] })] },
   { id: 'glow_squid', label: 'Glow squid', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'glow', glowSpots: 0.1, limbs: 'tentacles' },
+    f: { tex: 'smooth', eyes: 'glow', face: 'glowSquid', glowSpots: 0.1, limbs: 'tentacles' },
     variants: [v('glow', [185, 60, 28], { alt: [185, 55, 38], glow: [175, 90, 65] })] },
   { id: 'dolphin', label: 'Dolphin', group: 'aquatic',
     f: { tex: 'smooth', eyes: 'dot', face: 'dolphin', belly: true, limbs: 'fins' },
     variants: [v('dolphin', [210, 15, 55], { alt: [210, 18, 40], belly: [210, 10, 85] })] },
   { id: 'axolotl', label: 'Axolotl', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'dot', mouth: 'line', head: 'gills', belly: true, limbs: 'same' },
+    f: { tex: 'smooth', eyes: 'dot', face: 'axolotl', head: 'gills', belly: true, limbs: 'same' },
     variants: [
       v('lucy', [340, 60, 80], { accent: [345, 70, 55], belly: [340, 50, 88] }),
       v('wild', [30, 35, 40], { accent: [30, 40, 25], belly: [35, 30, 55] }),
@@ -215,22 +241,22 @@ export const MOB_DEFS: MobDef[] = [
       v('blue', [230, 60, 55], { accent: [50, 85, 55], belly: [230, 50, 70], w: 0.3 }),
     ] },
   { id: 'cod', label: 'Cod', group: 'aquatic',
-    f: { tex: 'scales', eyes: 'white', head: 'fins', belly: true, limbs: 'fins' },
+    f: { tex: 'scales', eyes: 'white', face: 'cod', head: 'fins', belly: true, limbs: 'fins' },
     variants: [v('cod', [35, 30, 55], { alt: [35, 25, 42], belly: [40, 20, 80], accent: [35, 20, 40], eye: [[0, 0, 10]] })] },
   { id: 'salmon', label: 'Salmon', group: 'aquatic',
-    f: { tex: 'scales', eyes: 'white', head: 'fins', belly: true, limbs: 'fins' },
+    f: { tex: 'scales', eyes: 'white', face: 'salmon', head: 'fins', belly: true, limbs: 'fins' },
     variants: [v('salmon', [5, 55, 45], { alt: [140, 25, 30], belly: [25, 35, 75], accent: [140, 25, 30], eye: [[0, 0, 10]] })] },
   { id: 'tropical_fish', label: 'Tropical fish', group: 'aquatic',
-    f: { tex: 'scales', pattern: 'stripes', eyes: 'white', head: 'fins', limbs: 'fins' },
+    f: { tex: 'scales', pattern: 'stripes', eyes: 'white', face: 'tropical', head: 'fins', limbs: 'fins' },
     variants: DYES.filter(([n]) => n !== 'black' && n !== 'gray').map(([n, c]) => v(n, c, { alt: [0, 0, 92], accent: c, eye: [[0, 0, 10]] })) },
   { id: 'pufferfish', label: 'Pufferfish', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'white', mouth: 'line', spikes: true, belly: true, limbs: 'fins' },
+    f: { tex: 'smooth', eyes: 'white', face: 'puffer', spikes: true, belly: true, limbs: 'fins' },
     variants: [v('puffed', [50, 80, 55], { alt: [45, 70, 40], belly: [50, 60, 80], accent: [40, 20, 85], eye: [[200, 40, 30]] })] },
   { id: 'turtle', label: 'Turtle', group: 'aquatic',
-    f: { tex: 'scales', eyes: 'dot', mouth: 'line', back: 'shell', belly: true, limbs: 'fins' },
+    f: { tex: 'scales', eyes: 'dot', face: 'turtle', back: 'shell', belly: true, limbs: 'fins' },
     variants: [v('turtle', [110, 35, 50], { alt: [120, 40, 26], belly: [50, 40, 70] })] },
   { id: 'frog', label: 'Frog', group: 'aquatic',
-    f: { tex: 'smooth', eyes: 'big', eyeRow: 2, mouth: 'line', belly: true, limbs: 'same' },
+    f: { tex: 'smooth', eyes: 'big', face: 'frog', belly: true, limbs: 'same' },
     variants: [
       v('temperate', [25, 60, 50], { belly: [35, 55, 75], eye: [0, 0, 10] }),
       v('cold', [140, 40, 45], { belly: [120, 30, 70], eye: [0, 0, 10] }),
@@ -340,7 +366,7 @@ export const MOB_DEFS: MobDef[] = [
       v('gray', [0, 0, 65], { alt: [0, 0, 45], accent: [0, 0, 30] }),
     ].map((x) => ({ ...x, eye: [[0, 0, 10]] as HSL[] })) },
   { id: 'bat', label: 'Bat', group: 'animals',
-    f: { tex: 'fur', eyes: 'dot', mouth: 'fangs', head: 'ears', back: 'wings', limbs: 'claws' },
+    f: { tex: 'fur', eyes: 'dot', face: 'bat', head: 'ears', back: 'wings', limbs: 'claws' },
     variants: [v('bat', [25, 30, 25], { alt: [25, 25, 16], accent: [25, 30, 25] })] },
   { id: 'armadillo', label: 'Armadillo', group: 'animals',
     f: { tex: 'scales', eyes: 'dot', face: 'armadillo', head: 'ears', back: 'shell', limbs: 'claws' },
@@ -351,17 +377,17 @@ export const MOB_DEFS: MobDef[] = [
 
   // ----- Villagers & golems -----
   { id: 'villager', label: 'Villager', group: 'villagers',
-    f: { tex: 'smooth', eyes: 'white', snout: 'nose', brow: true, outfit: 'apron', limbs: 'hands' },
+    f: { tex: 'smooth', eyes: 'white', face: 'villager', outfit: 'apron', limbs: 'hands' },
     variants: [v('villager', [25, 40, 62], { cloth: ROBES, cloth2: PROFESSION, eye: [[120, 50, 30], [100, 40, 25]] })] },
   { id: 'wandering_trader', label: 'Wandering trader', group: 'villagers',
-    f: { tex: 'smooth', eyes: 'white', snout: 'nose', brow: true, outfit: 'robe', limbs: 'hands' },
+    f: { tex: 'smooth', eyes: 'white', face: 'trader', outfit: 'robe', limbs: 'hands' },
     variants: [v('trader', [25, 40, 62], { cloth: [[220, 55, 38]], cloth2: [[45, 85, 55]], accent: [45, 85, 55], eye: [[120, 50, 30]] })] },
   { id: 'iron_golem', label: 'Iron golem', group: 'villagers',
     f: { tex: 'stone', pattern: 'vines', eyes: 'glow', snout: 'nose', brow: true, limbs: 'same' },
     variants: [v('iron', [40, 8, 78], { alt: [110, 45, 35], glow: [0, 80, 45] }), v('cracked', [40, 8, 70], { alt: [40, 8, 42], glow: [0, 80, 45] })] },
   { id: 'snow_golem', label: 'Snow golem', group: 'villagers',
     f: { tex: 'smooth', eyes: 'dot', snout: 'pumpkin', limbs: 'sticks' },
-    variants: [v('pumpkin', [200, 10, 95], { accent: [30, 90, 50], glow: [45, 100, 60] }), v('sheared', [200, 10, 95], { accent: [30, 90, 50], f: { snout: 'none', mouth: 'line' }, eye: [0, 0, 10] })] },
+    variants: [v('pumpkin', [200, 10, 95], { accent: [30, 90, 50], glow: [45, 100, 60] }), v('sheared', [200, 10, 95], { accent: [30, 90, 50], f: { snout: 'none', face: 'snowman' }, eye: [0, 0, 10] })] },
   { id: 'allay', label: 'Allay', group: 'villagers',
     f: { tex: 'smooth', eyes: 'dot', back: 'wings', glowSpots: 0.03, limbs: 'same' },
     variants: [v('allay', [195, 80, 72], { alt: [195, 60, 90], glow: [190, 90, 85], eye: [210, 50, 25] })] },
@@ -444,7 +470,9 @@ export function beastRerolls(b: BeastSpec): ('face' | 'outfit' | 'colors')[] {
   const vr = variantOf(def, b.variant);
   const f = { ...def.f, ...vr.f };
   // face re-roll changes eye color (if there are several) or eye spacing/mouth
-  if ((Array.isArray(vr.eye) && Array.isArray(vr.eye[0])) || f.eyes === 'dot' || f.eyes === 'white' || f.eyes === 'glow' || f.eyes === 'slit') out.push('face');
+  const manyEyes = Array.isArray(vr.eye) && Array.isArray(vr.eye[0]) && vr.eye.length > 1;
+  const layoutVaries = f.face ? FACES[f.face].some((r) => r.includes('B')) : ['dot', 'white', 'glow', 'slit'].includes(f.eyes);
+  if (manyEyes || layoutVaries) out.push('face');
   if (def.variants.length > 1) out.push('outfit');
   out.push('colors');
   return out;
@@ -536,6 +564,12 @@ export function renderBeast(paint: BoxPainter, b: BeastSpec, seed: number) {
         case 'p': return flat(hsl(350, 55, 72));
         case 'W': return flat(bright ? hsl(0, 0, 30) : hsl(0, 0, 88));
         case 'B': if (b.id === 'horse' && shapeA) return flat(mix(WHITE, base, 0.1)); break;
+        case 'a': return flat(alt);
+        case 'g': return flat(glow);
+        case 'h': return flat(mottle(cloth, x, y, sd, 0.05));
+        case 'n': return flat(scale(base, y >= 6 ? 0.8 : 0.88));
+        case 'S': return flat(mottle(scale(base, 0.62), x, y, sd, 0.08));
+        case 'c': return flat(accent);
       }
       if (glowAt(B.head, p)) return flat(glow);
       return skin(B.head, p);
