@@ -6,8 +6,9 @@ import PixelEditor from './components/PixelEditor';
 import SkinViewer3D from './components/SkinViewer3D';
 import ReferenceManager from './components/ReferenceManager';
 import SkinSearch from './components/SkinSearch';
+import SkinRandomizer from './components/SkinRandomizer';
 import { useIsDesktop } from './hooks/useMediaQuery';
-import { Undo, Redo, Download, Box, Image as ImageIcon, X, Search } from 'lucide-react';
+import { Undo, Redo, Download, Box, Image as ImageIcon, X, Search, Dices } from 'lucide-react';
 
 function DesktopLayout() {
   return (
@@ -35,8 +36,9 @@ function DesktopLayout() {
 
       {/* Right Sidebar - Preview & References */}
       <aside className="flex flex-col border-l border-zinc-800 w-80 bg-zinc-900">
-        <div className="p-5 border-b border-zinc-800 bg-zinc-950/30">
+        <div className="p-5 space-y-4 border-b border-zinc-800 bg-zinc-950/30">
           <SkinViewer3D />
+          <SkinRandomizer />
         </div>
         <div className="flex-1 overflow-y-auto custom-scrollbar">
           <div className="border-b border-zinc-800">
@@ -52,7 +54,7 @@ function DesktopLayout() {
 type Sheet = 'color' | 'preview' | 'refs' | 'search' | null;
 
 function MobileLayout() {
-  const { tool, setTool, brushColor, undo, redo, canvasRef } = useSkin();
+  const { tool, setTool, brushColor, undo, redo, canvasRef, randomize } = useSkin();
   const [sheet, setSheet] = useState<Sheet>(null);
 
   const toggle = (s: Exclude<Sheet, null>) => setSheet((cur) => (cur === s ? null : s));
@@ -65,20 +67,27 @@ function MobileLayout() {
   return (
     <div className="flex flex-col h-[100dvh] w-screen overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Top bar */}
-      <header className="flex items-center gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] border-b border-zinc-800 bg-zinc-900">
-        <h1 className="flex-1 text-xl font-black tracking-tighter bg-gradient-to-br from-white via-blue-400 to-indigo-600 bg-clip-text text-transparent italic uppercase truncate">
+      <header className="flex items-center gap-1.5 min-[400px]:gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] border-b border-zinc-800 bg-zinc-900">
+        <h1 className="flex-1 min-w-0 text-lg min-[400px]:text-xl font-black tracking-tighter bg-gradient-to-br from-white via-blue-400 to-indigo-600 bg-clip-text text-transparent italic uppercase truncate">
           Skin Studio
         </h1>
-        <button onClick={() => toggle('search')} aria-label="Search skins" className={`w-10 h-10 flex items-center justify-center rounded-lg ${sheet === 'search' ? 'bg-blue-600 text-white' : 'bg-zinc-800 active:bg-zinc-700 text-zinc-300'}`}>
+        <button
+          onClick={() => { randomize('all'); setSheet('preview'); }}
+          aria-label="Random skin"
+          className="w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 flex items-center justify-center rounded-lg bg-zinc-800 active:bg-zinc-700 text-zinc-300"
+        >
+          <Dices size={18} />
+        </button>
+        <button onClick={() => toggle('search')} aria-label="Search skins" className={`w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 flex items-center justify-center rounded-lg ${sheet === 'search' ? 'bg-blue-600 text-white' : 'bg-zinc-800 active:bg-zinc-700 text-zinc-300'}`}>
           <Search size={18} />
         </button>
-        <button onClick={undo} aria-label="Undo" className="w-10 h-10 flex items-center justify-center rounded-lg bg-zinc-800 active:bg-zinc-700 text-zinc-300">
+        <button onClick={undo} aria-label="Undo" className="w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 flex items-center justify-center rounded-lg bg-zinc-800 active:bg-zinc-700 text-zinc-300">
           <Undo size={18} />
         </button>
-        <button onClick={redo} aria-label="Redo" className="w-10 h-10 flex items-center justify-center rounded-lg bg-zinc-800 active:bg-zinc-700 text-zinc-300">
+        <button onClick={redo} aria-label="Redo" className="w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 flex items-center justify-center rounded-lg bg-zinc-800 active:bg-zinc-700 text-zinc-300">
           <Redo size={18} />
         </button>
-        <button onClick={() => exportSkin(canvasRef.current)} aria-label="Export skin" className="w-10 h-10 flex items-center justify-center rounded-lg bg-indigo-600 active:bg-indigo-500 text-white">
+        <button onClick={() => exportSkin(canvasRef.current)} aria-label="Export skin" className="w-9 h-9 min-[400px]:w-10 min-[400px]:h-10 shrink-0 flex items-center justify-center rounded-lg bg-indigo-600 active:bg-indigo-500 text-white">
           <Download size={18} />
         </button>
       </header>
@@ -92,7 +101,7 @@ function MobileLayout() {
           <div className="absolute inset-x-0 bottom-0 max-h-[75%] flex flex-col bg-zinc-900 border-t border-zinc-700 rounded-t-2xl shadow-2xl z-20">
             <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-800">
               <span className="text-xs font-bold text-zinc-400 uppercase tracking-widest">
-                {{ color: 'Tools & Color', preview: '3D Preview', refs: 'References', search: 'Skin Search' }[sheet]}
+                {{ color: 'Tools & Color', preview: '3D Preview & Randomizer', refs: 'References', search: 'Skin Search' }[sheet]}
               </span>
               <button onClick={() => setSheet(null)} aria-label="Close" className="w-9 h-9 flex items-center justify-center rounded-lg text-zinc-400 active:bg-zinc-800">
                 <X size={18} />
@@ -101,8 +110,11 @@ function MobileLayout() {
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               {sheet === 'color' && <ToolBar />}
               {sheet === 'preview' && (
-                <div className="p-4 max-w-[260px] mx-auto">
-                  <SkinViewer3D />
+                <div className="p-4 space-y-4 max-w-sm mx-auto">
+                  <div className="max-w-[150px] mx-auto">
+                    <SkinViewer3D />
+                  </div>
+                  <SkinRandomizer />
                 </div>
               )}
               {sheet === 'refs' && <ReferenceManager />}

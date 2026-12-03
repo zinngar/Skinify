@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
+import { createRandomSkin, rerollsFor, themeIncludes, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
 
 export interface ReferenceItem {
   id: string;
@@ -27,6 +28,14 @@ interface SkinContextType {
   saveHistory: () => void;
   clearCanvas: () => void;
   loadSkin: (source: CanvasImageSource) => void;
+  randomSpec: SkinSpec | null;
+  wildColors: boolean;
+  setWildColors: (wild: boolean) => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
+  locks: RerollPart[];
+  toggleLock: (part: RerollPart) => void;
+  randomize: (part?: RerollPart) => void;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -135,6 +144,35 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     saveHistory();
   }, [saveHistory]);
 
+  const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
+  const [wildColors, setWildColors] = useState(false);
+  const [theme, setThemeState] = useState<Theme>('human');
+  const [locks, setLocks] = useState<RerollPart[]>([]);
+
+  const toggleLock = useCallback((part: RerollPart) => {
+    setLocks((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
+  }, []);
+
+  /** Switching to a theme that can't keep the current kind clears the locks. */
+  const setTheme = useCallback((t: Theme) => {
+    setThemeState(t);
+    setLocks((l) => (l.length && randomSpec && !themeIncludes(t, randomSpec) ? [] : l));
+  }, [randomSpec]);
+
+  /** Generate a new random skin, or re-roll one part of the last one. */
+  const randomize = useCallback((part: RerollPart = 'all') => {
+    const { spec, pixels } = createRandomSkin({ wild: wildColors, base: randomSpec, part, theme, locks });
+    const tmp = document.createElement('canvas');
+    tmp.width = 64;
+    tmp.height = 64;
+    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
+    loadSkin(tmp);
+    setRandomSpec(spec);
+    // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
+    const available = rerollsFor(spec);
+    setLocks((l) => l.filter((p) => available.includes(p)));
+  }, [wildColors, randomSpec, loadSkin, theme, locks]);
+
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
   }, []);
@@ -148,6 +186,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin,
+      randomSpec, wildColors, setWildColors, theme, setTheme, locks, toggleLock, randomize,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
