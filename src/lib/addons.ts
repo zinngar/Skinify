@@ -112,9 +112,9 @@ export function applyAddon(px: Uint8ClampedArray, id: AddonId, color: RGB, seed:
     case 'santaHat':
       paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
-        if (p.face === 'top') return cloth(color);
-        if (p.face === 'back' && p.y >= 3 && p.y <= 4 && p.x >= 5 && p.x <= 6) return cloth(WHITE); // bobble hanging down the back
-        if (p.face === 'back' && p.y === 3 && p.x === 4) return cloth(color);
+        // pompom on the top of the hat, over the back edge so it shows from above and behind
+        if ((p.x === 3 || p.x === 4) && ((p.face === 'top' && p.y <= 1) || (p.face === 'back' && p.y === 0))) return cloth(WHITE);
+        if (p.face === 'top') return cloth(p.y <= 2 ? scale(color, 0.9) : color);
         if (p.y <= 1) return cloth(color);
         if (p.y === 2) return cloth(hex('#f4f2ec')); // fur trim
         return null;

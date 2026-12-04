@@ -234,14 +234,13 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 8 ? cloth(BOOT) : p.y === 7 ? cloth(scale(BOOT, 2)) : cloth(main)));
       paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
-        if (p.face === 'top') return cloth(main);
+        // pompom on the top of the hat, over the back edge so it shows from above and behind
+        const pom = (p.x === 3 || p.x === 4) && ((p.face === 'top' && p.y <= 1) || (p.face === 'back' && p.y === 0));
+        if (pom) return fur(O.hat, p);
+        if (p.face === 'top') return cloth(p.y <= 2 ? scale(main, 0.9) : main);
         if (p.y <= 1) return cloth(main);
         if (p.y === 2) return fur(O.hat, p); // brim
-        if (p.face === 'back') {
-          if (p.y <= 5 && p.x >= 1 && p.x <= 3 + (p.y === 3 ? 1 : 0)) return cloth(scale(main, 0.88)); // drooping tip
-          if (p.y === 6 && (p.x === 1 || p.x === 2)) return fur(O.hat, p); // pompom
-          return null;
-        }
+        if (p.face === 'back') return null;
         // beard and moustache (not on a female look)
         if (h.gender === 'female') return null;
         if (p.face === 'front') {
