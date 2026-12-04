@@ -280,9 +280,9 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
   const [randomMode, setRandomMode] = useState<RandomMode>('whole');
-  const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
+  const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any', feet: 'any' });
   const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
-  const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
+  const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null, feet: null });
   const [matchTone, setMatchTone] = useState(true);
 
   const toggleLock = useCallback((part: RerollPart) => {
@@ -305,7 +305,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setRandomSpec(spec);
     const k = gen.kindOf(spec);
     remember(k);
-    setMixKinds({ head: k, body: k, arms: k, legs: k });
+    setMixKinds({ head: k, body: k, arms: k, legs: k, feet: k });
     // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
     const available = gen.rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
@@ -318,7 +318,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     loadPixels(gen.convertArms(pixels, 'classic', model), model);
     setRandomSpec(spec);
     remember('blockCamo');
-    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo' });
+    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo', feet: 'blockCamo' });
     setLocks([]);
   }, [loadPixels, remember]);
 
@@ -369,7 +369,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   /** Re-roll one part, or every unlocked part. */
   const mix = useCallback(async (part?: MixPart) => {
-    const parts = part ? [part] : (['head', 'body', 'arms', 'legs'] as MixPart[]).filter((p) => !mixLocks.includes(p));
+    const parts = part ? [part] : (['head', 'body', 'arms', 'legs', 'feet'] as MixPart[]).filter((p) => !mixLocks.includes(p));
     await runMix(parts, mixLocks);
   }, [mixLocks, runMix]);
 
@@ -377,9 +377,9 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setRandomMode('mix');
     setMixLocks(['head']);
     // one new outfit from the whole-skin theme, so body, arms and legs belong together
-    const themes = { head: mixThemes.head, body: theme, arms: theme, legs: theme };
+    const themes = { head: mixThemes.head, body: theme, arms: theme, legs: theme, feet: theme };
     setMixThemes(themes);
-    await runMix(['body', 'arms', 'legs'], ['head'], themes, true);
+    await runMix(['body', 'arms', 'legs', 'feet'], ['head'], themes, true);
   }, [runMix, mixThemes, theme]);
 
   const addAddon = useCallback(async (id: AddonId, color?: string) => {
