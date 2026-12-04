@@ -5,7 +5,7 @@ import {
 } from 'skinview3d';
 import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { linePoints, paintPoints, type Point } from '../lib/paintOps';
+import { fillRegion, linePoints, mirrorPoint, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
 import { Maximize2, RotateCcw, Pause, Play, Brush } from 'lucide-react';
 
 const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[] = [
@@ -25,7 +25,7 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, tool, brushColor, mirror, saveHistory, setBrushColor, layer, paintMask,
+    canvasRef: skinCanvasRef, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
@@ -136,6 +136,21 @@ const SkinViewer3D: React.FC = () => {
     if (tool === 'picker') {
       const d = ctx.getImageData(p.x, p.y, 1, 1).data;
       if (d[3]) setBrushColor('#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
+      return;
+    }
+    if (tool === 'stamp' || tool === 'pattern') {
+      if (s.changed) return; // one stamp or fill per tap
+      if (tool === 'stamp') paintPoints(ctx, stampPoints(p, stamp), { mode: 'brush', color: brushColor, mirror, model: armModel, mask: paintMask });
+      else {
+        const img = ctx.getImageData(0, 0, 64, 64);
+        const region = fillRegion(img.data, p, paintMask);
+        const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+        if (m) region.push(...fillRegion(img.data, m, paintMask));
+        paintPattern(img.data, region, pattern, brushColor, brushColor2);
+        ctx.putImageData(img, 0, 0);
+      }
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
       return;
     }
     // join nearby hits so quick strokes have no gaps (far apart means another face: just a dot)

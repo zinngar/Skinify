@@ -5,7 +5,7 @@
 import { BASE_BOXES, BASE_MASK, OVERLAY_BOXES, OVERLAY_MASK, FACES, box, faceRect, regionMask, type Box } from './skinCore.ts';
 import type { ArmModel } from './armModel.ts';
 
-export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten' | 'gradient' | 'noise';
+export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten' | 'gradient' | 'noise' | 'stamp' | 'pattern';
 export type Point = { x: number; y: number };
 /** Which layer the brush may paint: both, the inner (base) layer only, or the outer layer only. */
 export type LayerTarget = 'both' | 'inner' | 'outer';
@@ -193,4 +193,96 @@ export function paintGradient(px: Uint8ClampedArray, region: number[], from: Poi
     for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(ca[c] + (cb[c] - ca[c]) * t);
     px[i * 4 + 3] = 255;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Stamps, pattern fills and copying one side of the body to the other
+// ---------------------------------------------------------------------------
+
+/** Small shapes for the stamp tool, centred on the tapped pixel. */
+export const STAMPS = {
+  star: ['..#..', '.###.', '#####', '.###.', '.#.#.'],
+  heart: ['.#.#.', '#####', '#####', '.###.', '..#..'],
+  diamond: ['..#..', '.###.', '#####', '.###.', '..#..'],
+  circle: ['.###.', '#####', '#####', '#####', '.###.'],
+  smile: ['#...#', '.....', '#...#', '.###.', '.....'],
+  bolt: ['..##.', '.##..', '####.', '..##.', '.##..'],
+  skull: ['.###.', '#.#.#', '#####', '.###.', '.#.#.'],
+  flower: ['.#.#.', '#####', '.#.#.', '#####', '.#.#.'],
+  cross: ['..#..', '..#..', '#####', '..#..', '..#..'],
+  note: ['..##.', '..#.#', '..#..', '###..', '##...'],
+} as const;
+export type StampId = keyof typeof STAMPS;
+export const STAMP_IDS = Object.keys(STAMPS) as StampId[];
+
+/** The pixels of a stamp centred on p. */
+export function stampPoints(p: Point, id: StampId): Point[] {
+  const rows = STAMPS[id];
+  const out: Point[] = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') out.push({ x: p.x - 2 + x, y: p.y - 2 + y }); }));
+  return out;
+}
+
+/** Two-colour patterns for the pattern fill (brush colour and the second colour). */
+export const PATTERNS = {
+  stripes: (x: number, y: number) => y % 2 === 0,
+  wide: (x: number, y: number) => y % 4 < 2,
+  columns: (x: number) => x % 2 === 0,
+  checks: (x: number, y: number) => (x + y) % 2 === 0,
+  bigChecks: (x: number, y: number) => ((x >> 1) + (y >> 1)) % 2 === 0,
+  diagonal: (x: number, y: number) => (x + y) % 4 < 2,
+  dots: (x: number, y: number) => x % 3 !== 1 || y % 3 !== 1,
+  zigzag: (x: number, y: number) => (y + Math.abs((x % 4) - 2)) % 4 < 2,
+  plaid: (x: number, y: number) => x % 4 !== 0 && y % 4 !== 0,
+} as const;
+export type PatternId = keyof typeof PATTERNS;
+export const PATTERN_IDS = Object.keys(PATTERNS) as PatternId[];
+
+/** Fill `region` with a pattern of colours a (pattern) and b (background), aligned to the texture. */
+export function paintPattern(px: Uint8ClampedArray, region: number[], id: PatternId, a: string, b: string) {
+  const ca = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const cb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  for (const i of region) {
+    const c = PATTERNS[id](i % 64, (i / 64) | 0) ? ca : cb;
+    for (let k = 0; k < 3; k++) px[i * 4 + k] = c[k];
+    px[i * 4 + 3] = 255;
+  }
+}
+
+/**
+ * Which side of the body each pixel is on, as seen from the front: 1 = the viewer's left (the
+ * player's right arm and leg), 2 = the viewer's right, 0 = not on the skin.
+ */
+const buildSides = (model: ArmModel) => {
+  const side = new Uint8Array(64 * 64);
+  const arm = (b: Box) => (model === 'slim' ? slim(b) : b);
+  const B = BASE_BOXES, O = OVERLAY_BOXES;
+  const whole: [Box, number][] = [[B.rightLeg, 1], [O.rightPants, 1], [arm(B.rightArm), 1], [arm(O.rightSleeve), 1], [B.leftLeg, 2], [O.leftPants, 2], [arm(B.leftArm), 2], [arm(O.leftSleeve), 2]];
+  for (const [b, s] of whole) for (const f of FACES) {
+    const [fx, fy, w, h] = faceRect(b, f);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) side[(fy + y) * 64 + fx + x] = s;
+  }
+  for (const b of [B.head, B.body, O.hat, O.jacket]) for (const f of FACES) {
+    const [fx, fy, w, h] = faceRect(b, f);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      // the player's right side faces the viewer's left; seen from behind, the back face is flipped
+      const s = f === 'right' ? 1 : f === 'left' ? 2 : f === 'back' ? (x >= w / 2 ? 1 : 2) : x < w / 2 ? 1 : 2;
+      side[(fy + y) * 64 + fx + x] = s;
+    }
+  }
+  return side;
+};
+const SIDES: Record<ArmModel, Uint8Array> = { classic: buildSides('classic'), slim: buildSides('slim') };
+
+/** Copy one side of the body onto the other, mirrored: from 'left' or 'right' as seen from the front. */
+export function copySide(px: Uint8ClampedArray, from: 'left' | 'right', model: ArmModel) {
+  const src = from === 'left' ? 1 : 2;
+  const sides = SIDES[model], map = MIRRORS[model];
+  const out = new Uint8ClampedArray(px);
+  for (let i = 0; i < 64 * 64; i++) {
+    if (sides[i] !== src || map[i] < 0) continue;
+    const j = map[i];
+    for (let k = 0; k < 4; k++) out[j * 4 + k] = px[i * 4 + k];
+  }
+  return out;
 }
