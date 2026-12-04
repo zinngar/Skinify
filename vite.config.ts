@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: '/Skinify/',
+  // three.js (the 3D preview) is one ~520 kB chunk on its own; it loads after the editor
+  build: { chunkSizeWarningLimit: 600 },
   server: {
     host: '0.0.0.0',
     port: 3000,

@@ -1,7 +1,19 @@
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
-import { createRandomSkin, kindOf, rerollsFor, themeIncludes, type GenderChoice, type RerollPart, type SkinSpec, type Theme } from '../lib/randomSkin';
-import { MIX_PARTS, mixParts, type MixPart } from '../lib/mixSkin';
+import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
+import type { MixPart } from '../lib/mixSkin';
+import type { AddonId } from '../lib/addons';
+import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
+import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
+import { loadImage } from '../lib/skin';
+
+/** The skin generators are big, so they load on first use (and in the background after start-up). */
+type Generator = typeof import('../lib/generator');
+let generator: Promise<Generator> | null = null;
+const loadGenerator = () => (generator ??= import('../lib/generator'));
+
+/** One undo step: the texture and the arm model it was made for. */
+type Snapshot = { d: string; m: ArmModel };
 
 export interface ReferenceItem {
   id: string;
@@ -28,7 +40,17 @@ interface SkinContextType {
   redo: () => void;
   saveHistory: () => void;
   clearCanvas: () => void;
-  loadSkin: (source: CanvasImageSource) => void;
+  /** Replace the skin (undoable). Without `model`, slim arms are detected from the image. */
+  loadSkin: (source: CanvasImageSource, model?: ArmModel) => void;
+  armModel: ArmModel;
+  /** Switch between classic and slim arms, converting the current texture to fit. */
+  setArmModel: (model: ArmModel) => void;
+  recent: SavedSkin[];
+  favorites: SavedSkin[];
+  isFavorite: boolean;
+  toggleFavorite: () => void;
+  removeFavorite: (id: string) => void;
+  openSaved: (skin: SavedSkin) => void;
   randomSpec: SkinSpec | null;
   wildColors: boolean;
   setWildColors: (wild: boolean) => void;
@@ -38,15 +60,17 @@ interface SkinContextType {
   setTheme: (theme: Theme) => void;
   locks: RerollPart[];
   toggleLock: (part: RerollPart) => void;
-  randomize: (part?: RerollPart) => void;
-  randomMode: 'whole' | 'mix';
-  setRandomMode: (mode: 'whole' | 'mix') => void;
+  randomize: (part?: RerollPart) => Promise<void>;
+  randomMode: RandomMode;
+  setRandomMode: (mode: RandomMode) => void;
+  /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
+  addAddon: (id: AddonId, color?: string) => Promise<void>;
   mixThemes: Record<MixPart, Theme>;
   setMixTheme: (part: MixPart, theme: Theme) => void;
   mixLocks: MixPart[];
   toggleMixLock: (part: MixPart) => void;
   mixKinds: Record<MixPart, string | null>;
-  mix: (part?: MixPart) => void;
+  mix: (part?: MixPart) => Promise<void>;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -56,6 +80,8 @@ interface SkinContextType {
   templateOpacity: number;
   setTemplateOpacity: (opacity: number) => void;
 }
+
+export type RandomMode = 'whole' | 'mix' | 'addons';
 
 const SkinContext = createContext<SkinContextType | undefined>(undefined);
 
@@ -70,8 +96,11 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [templateOpacity, setTemplateOpacity] = useState(0.5);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const historyRef = useRef<string[]>([]);
-  const redoRef = useRef<string[]>([]);
+  const historyRef = useRef<Snapshot[]>([]);
+  const redoRef = useRef<Snapshot[]>([]);
+  const [armModel, setArmModelState] = useState<ArmModel>('classic');
+  const armModelRef = useRef<ArmModel>('classic');
+  const applyModel = (m: ArmModel) => { armModelRef.current = m; setArmModelState(m); };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -83,57 +112,53 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
         ctx.clearRect(0, 0, 64, 64);
         const initialData = canvas.toDataURL();
         setSkinData(initialData);
-        historyRef.current = [initialData];
+        historyRef.current = [{ d: initialData, m: armModelRef.current }];
       }
     }
   }, [skinData]);
 
   const saveHistory = useCallback(() => {
     if (canvasRef.current) {
-      const newData = canvasRef.current.toDataURL();
-      if (newData !== historyRef.current[historyRef.current.length - 1]) {
-        historyRef.current.push(newData);
+      const d = canvasRef.current.toDataURL();
+      const m = armModelRef.current;
+      const last = historyRef.current[historyRef.current.length - 1];
+      if (!last || d !== last.d || m !== last.m) {
+        historyRef.current.push({ d, m });
         if (historyRef.current.length > 50) historyRef.current.shift();
         redoRef.current = [];
-        setSkinData(newData);
+        setSkinData(d);
       }
     }
   }, []);
 
+  const restore = useCallback((snap: Snapshot) => {
+    applyModel(snap.m);
+    const img = new Image();
+    img.onload = () => {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.drawImage(img, 0, 0);
+      }
+      setSkinData(snap.d);
+    };
+    img.src = snap.d;
+  }, []);
+
   const undo = useCallback(() => {
     if (historyRef.current.length > 1) {
-      const current = historyRef.current.pop()!;
-      redoRef.current.push(current);
-      const previous = historyRef.current[historyRef.current.length - 1];
-      const img = new Image();
-      img.onload = () => {
-        const ctx = canvasRef.current?.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(0, 0, 64, 64);
-          ctx.drawImage(img, 0, 0);
-        }
-        setSkinData(previous);
-      };
-      img.src = previous;
+      redoRef.current.push(historyRef.current.pop()!);
+      restore(historyRef.current[historyRef.current.length - 1]);
     }
-  }, []);
+  }, [restore]);
 
   const redo = useCallback(() => {
     if (redoRef.current.length > 0) {
       const next = redoRef.current.pop()!;
       historyRef.current.push(next);
-      const img = new Image();
-      img.onload = () => {
-        const ctx = canvasRef.current?.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(0, 0, 64, 64);
-          ctx.drawImage(img, 0, 0);
-        }
-        setSkinData(next);
-      };
-      img.src = next;
+      restore(next);
     }
-  }, []);
+  }, [restore]);
 
   const clearCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -147,20 +172,60 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   }, [saveHistory]);
 
   /** Replace the whole skin with a 64x64 image (undoable). */
-  const loadSkin = useCallback((source: CanvasImageSource) => {
+  const loadSkin = useCallback((source: CanvasImageSource, model?: ArmModel) => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, 64, 64);
     ctx.drawImage(source, 0, 0, 64, 64);
+    applyModel(model ?? detectArmModel(ctx.getImageData(0, 0, 64, 64).data));
     saveHistory();
   }, [saveHistory]);
+
+  /** Put generated RGBA pixels on the canvas (undoable). */
+  const loadPixels = useCallback((pixels: Uint8ClampedArray, model: ArmModel) => {
+    const tmp = document.createElement('canvas');
+    tmp.width = 64;
+    tmp.height = 64;
+    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
+    loadSkin(tmp, model);
+  }, [loadSkin]);
+
+  const setArmModel = useCallback((model: ArmModel) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx || model === armModelRef.current) return;
+    const px = convertArms(ctx.getImageData(0, 0, 64, 64).data, armModelRef.current, model);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(px), 64, 64), 0, 0);
+    applyModel(model);
+    saveHistory();
+  }, [saveHistory]);
+
+  // Recent random skins and favorites, kept in the browser
+  const [recent, setRecent] = useState<SavedSkin[]>(() => loadSaved('recent'));
+  const [favorites, setFavorites] = useState<SavedSkin[]>(() => loadSaved('favorites'));
+  useEffect(() => storeSaved('recent', recent), [recent]);
+  useEffect(() => storeSaved('favorites', favorites), [favorites]);
+  const kindRef = useRef<string | null>(null);
+  const remember = useCallback((kind: string | null) => {
+    kindRef.current = kind;
+    const data = canvasRef.current?.toDataURL();
+    if (data) setRecent((r) => addTo(r, { id: newId(), data, model: armModelRef.current, kind }, RECENT_MAX));
+  }, []);
+  const isFavorite = favorites.some((f) => f.data === skinData);
+  const toggleFavorite = useCallback(() => {
+    const data = canvasRef.current?.toDataURL();
+    if (!data) return;
+    setFavorites((f) => (f.some((s) => s.data === data)
+      ? f.filter((s) => s.data !== data)
+      : addTo(f, { id: newId(), data, model: armModelRef.current, kind: kindRef.current }, FAVORITES_MAX)));
+  }, []);
+  const removeFavorite = useCallback((id: string) => setFavorites((f) => f.filter((s) => s.id !== id)), []);
 
   const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
   const [wildColors, setWildColors] = useState(false);
   const [gender, setGender] = useState<GenderChoice>('any');
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
-  const [randomMode, setRandomMode] = useState<'whole' | 'mix'>('whole');
+  const [randomMode, setRandomMode] = useState<RandomMode>('whole');
   const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
   const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
   const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
@@ -172,24 +237,46 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   /** Switching to a theme that can't keep the current kind clears the locks. */
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
-    setLocks((l) => (l.length && randomSpec && !themeIncludes(t, randomSpec) ? [] : l));
+    // a spec only exists once the generator has loaded, so it is ready here
+    loadGenerator().then((gen) => setLocks((l) => (l.length && randomSpec && !gen.themeIncludes(t, randomSpec) ? [] : l)));
   }, [randomSpec]);
 
   /** Generate a new random skin, or re-roll one part of the last one. */
-  const randomize = useCallback((part: RerollPart = 'all') => {
-    const { spec, pixels } = createRandomSkin({ wild: wildColors, base: randomSpec, part, theme, locks, gender });
-    const tmp = document.createElement('canvas');
-    tmp.width = 64;
-    tmp.height = 64;
-    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
-    loadSkin(tmp);
+  const randomize = useCallback(async (part: RerollPart = 'all') => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.createRandomSkin({ wild: wildColors, base: randomSpec, part, theme, locks, gender });
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
     setRandomSpec(spec);
-    const k = kindOf(spec);
+    const k = gen.kindOf(spec);
+    remember(k);
     setMixKinds({ head: k, body: k, arms: k, legs: k });
     // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
-    const available = rerollsFor(spec);
+    const available = gen.rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
-  }, [wildColors, randomSpec, loadSkin, theme, locks, gender]);
+  }, [wildColors, randomSpec, loadPixels, remember, theme, locks, gender]);
+
+  /** Open a recent or favorite skin. It is no longer the randomizer's skin, so re-rolls start fresh. */
+  const openSaved = useCallback(async (skin: SavedSkin) => {
+    loadSkin(await loadImage(skin.data, false), skin.model);
+    kindRef.current = skin.kind ?? null;
+    setRandomSpec(null);
+    setLocks([]);
+  }, [loadSkin]);
+
+  // Open a shared skin from the link (#skin=...), and fetch the generator in the background
+  useEffect(() => {
+    const shared = readShareHash();
+    if (shared) {
+      loadImage(shared.data, false)
+        .then((img) => loadSkin(img, shared.model))
+        .catch(() => console.error('Could not open the shared skin'))
+        .finally(() => history.replaceState(null, '', window.location.pathname + window.location.search));
+    }
+    const t = setTimeout(() => { loadGenerator().catch(() => { generator = null; }); }, 1500);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   const setMixTheme = useCallback((part: MixPart, t: Theme) => setMixThemes((m) => ({ ...m, [part]: t })), []);
@@ -198,23 +285,38 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   }, []);
 
   /** Re-roll one part, or every unlocked part, keeping the rest of the canvas as it is. */
-  const mix = useCallback((part?: MixPart) => {
+  const mix = useCallback(async (part?: MixPart) => {
+    const gen = await loadGenerator();
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
-    const parts = part ? [part] : MIX_PARTS.filter((p) => !mixLocks.includes(p));
+    const parts = part ? [part] : gen.MIX_PARTS.filter((p) => !mixLocks.includes(p));
     if (!parts.length) return;
-    const current = ctx.getImageData(0, 0, 64, 64).data;
-    const { pixels, kinds } = mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors, gender });
-    const tmp = document.createElement('canvas');
-    tmp.width = 64;
-    tmp.height = 64;
-    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels), 64, 64), 0, 0);
-    loadSkin(tmp);
+    // the generators paint classic arms, so mix in classic and convert back
+    const model = armModelRef.current;
+    const current = gen.convertArms(ctx.getImageData(0, 0, 64, 64).data, model, 'classic');
+    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors, gender });
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    remember(null);
     setMixKinds(kinds);
     // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
-  }, [mixLocks, mixKinds, mixThemes, wildColors, gender, loadSkin]);
+  }, [mixLocks, mixKinds, mixThemes, wildColors, gender, loadPixels, remember]);
+
+  const addAddon = useCallback(async (id: AddonId, color?: string) => {
+    const gen = await loadGenerator();
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    const rgb = color
+      ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number]
+      : gen.addonColor(id, seed);
+    const model = armModelRef.current;
+    loadPixels(gen.applyAddon(ctx.getImageData(0, 0, 64, 64).data, id, rgb, seed), model);
+    // re-rolling a part would repaint the skin and lose the add-on, so re-rolls start fresh
+    setRandomSpec(null);
+    setLocks([]);
+  }, [loadPixels]);
 
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
@@ -228,9 +330,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
-      clearCanvas, loadSkin,
+      clearCanvas, loadSkin, armModel, setArmModel,
+      recent, favorites, isFavorite, toggleFavorite, removeFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
-      randomMode, setRandomMode, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
+      randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
