@@ -299,62 +299,67 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         return metal(p.face === 'top' ? scale(col, 1.08) : hash(x, y, sd) < 0.08 ? scale(col, 0.88) : col);
       };
       const suit = (b: Box, p: Px) => mot(b, p, alt, 0.05);
-      paint(B.head, (p) => {
+      // The helmet is built on both layers: the full design on the head, and a shell on the
+      // hat layer with the visor and eye holes left open, so they sit recessed inside it.
+      let opening = false;
+      const hole = (pt: Paint) => { opening = true; return pt; };
+      const helmet = (b: Box, p: Px): Paint => {
+        opening = false;
         if (p.face === 'front') {
           const m = mx(p.x);
           switch (c.variant) {
             case 'tvisor':
-              if (p.y === 3 && m >= 1) return flat(visor); // brow bar of the T
-              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return flat(visor); // the stem
+              if (p.y === 3 && m >= 1) return hole(flat(visor)); // brow bar of the T
+              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return hole(flat(visor)); // the stem
               if (p.y === 7 && (p.x === 2 || p.x === 5)) return metal(scale(main, 0.75)); // jaw vents
               break;
             case 'slits':
-              if (p.y === 3 && (m === 1 || m === 2)) return flat(visor); // eye slits
-              if ((p.x === 3 || p.x === 4) && p.y >= 5) return flat(visor); // open mouth gap
+              if (p.y === 3 && (m === 1 || m === 2)) return hole(flat(visor)); // eye slits
+              if ((p.x === 3 || p.x === 4) && p.y >= 5) return hole(flat(visor)); // open mouth gap
               if ((p.x === 3 || p.x === 4) && p.y === 4) return metal(scale(main, 0.85)); // nose guard
               break;
             case 'lenses':
-              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return flat(p.y === 3 && m === 2 ? mix(visor, WHITE, 0.35) : visor); // round lenses
-              if (p.y === 6 && m >= 1 && m <= 3) return flat(p.x % 2 ? scale(main, 0.6) : visor); // grille
+              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return hole(flat(p.y === 3 && m === 2 ? mix(visor, WHITE, 0.35) : visor)); // round lenses
+              if (p.y === 6 && m >= 1 && m <= 3) return p.x % 2 ? metal(scale(main, 0.6)) : hole(flat(visor)); // grille
               break;
             case 'crest':
-              if (p.y === 3 || (p.y === 4 && m >= 1)) return flat(p.y === 3 && m === 3 ? mix(visor, WHITE, 0.25) : visor); // wide visor
+              if (p.y === 3 || (p.y === 4 && m >= 1)) return hole(flat(p.y === 3 && m === 3 ? mix(visor, WHITE, 0.25) : visor)); // wide visor
               if (p.y === 6 && (p.x === 3 || p.x === 4)) return metal(scale(main, 0.75));
               break;
             case 'hooded':
-              if (p.y === 3 && m >= 1) return flat(visor);
-              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return flat(visor);
+              if (p.y === 3 && m >= 1) return hole(flat(visor));
+              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return hole(flat(visor));
               break;
             case 'chevron':
               // a visor that sweeps down to a point
-              if ((p.y === 3 && m >= 1) || (p.y === 4 && m >= 2) || (p.y === 5 && m === 3)) return flat(visor);
+              if ((p.y === 3 && m >= 1) || (p.y === 4 && m >= 2) || (p.y === 5 && m === 3)) return hole(flat(visor));
               if (p.y === 7 && m >= 2) return metal(scale(main, 0.72)); // chin ridge
               break;
             case 'horned':
-              if (p.y === 3 && m >= 1) return flat(visor);
-              if (p.y >= 5 && p.y <= 6 && m >= 2 && (p.x + p.y) % 2 === 0) return flat(scale(main, 0.5)); // breathing holes
+              if (p.y === 3 && m >= 1) return hole(flat(visor));
+              if (p.y >= 5 && p.y <= 6 && m >= 2 && (p.x + p.y) % 2 === 0) return hole(flat(scale(main, 0.5))); // breathing holes
               break;
             case 'skull': {
               // a skull painted over the faceplate
-              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return flat(visor); // eye sockets
-              if (p.y === 5 && (p.x === 3 || p.x === 4)) return flat(visor); // nose
+              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return hole(flat(visor)); // eye sockets
+              if (p.y === 5 && (p.x === 3 || p.x === 4)) return hole(flat(visor)); // nose
               if (p.y === 6 && m >= 1) return metal(p.x % 2 ? trim : scale(trim, 0.7)); // teeth
               if (p.y === 7 && m >= 2) return metal(p.x % 2 ? scale(trim, 0.7) : trim);
               if (p.y >= 1 && p.y <= 5) return metal(trim);
               break;
             }
             case 'respirator':
-              if (p.y >= 2 && p.y <= 3 && m >= 1) return flat(p.y === 2 && m === 3 ? mix(visor, WHITE, 0.3) : visor); // tall goggles
+              if (p.y >= 2 && p.y <= 3 && m >= 1) return hole(flat(p.y === 2 && m === 3 ? mix(visor, WHITE, 0.3) : visor)); // tall goggles
               if (p.y >= 5 && m >= 2) return metal(p.y === 6 && (p.x === 3 || p.x === 4) ? NEAR_BLACK : scale(main, 0.62)); // snout
               if (p.y === 6 && m === 1) return metal(trim); // filter canisters
               break;
             case 'fins':
-              if (p.y === 3 && m >= 1) return flat(visor);
-              if (p.y === 4 && m === 3) return flat(visor);
+              if (p.y === 3 && m >= 1) return hole(flat(visor));
+              if (p.y === 4 && m === 3) return hole(flat(visor));
               break;
             case 'cyclops':
               // one big round lens in a ring
-              if (p.y >= 3 && p.y <= 4 && m >= 2) return flat(p.y === 3 && p.x === 3 ? mix(visor, WHITE, 0.4) : visor);
+              if (p.y >= 3 && p.y <= 4 && m >= 2) return hole(flat(p.y === 3 && p.x === 3 ? mix(visor, WHITE, 0.4) : visor));
               if (((p.y === 2 || p.y === 5) && m === 3) || ((p.y === 3 || p.y === 4) && m === 1)) return metal(trim);
               break;
           }
@@ -362,8 +367,9 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }
         if (c.pattern === 2 && p.face === 'top' && (p.x === 3 || p.x === 4)) return metal(trim);
         if ((p.face === 'right' || p.face === 'left') && p.y >= 3 && p.y <= 5 && p.fd >= 3 && p.fd <= 5) return metal(scale(main, 0.8)); // ear caps
-        return plate(B.head, p);
-      });
+        return plate(b, p);
+      };
+      paint(B.head, (p) => helmet(B.head, p));
       paint(O.hat, (p) => {
         if (c.variant === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
         if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3 && c.variant !== 'hooded') return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
@@ -378,7 +384,9 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
           if (p.face === 'front') return p.y <= 1 || p.x === 0 || p.x === 7 ? cloth(scale(alt, 1.5)) : null;
           return cloth(p.face === 'top' ? scale(alt, 1.6) : scale(alt, 1.45));
         }
-        return null;
+        if (p.face === 'bottom') return null;
+        const shell = helmet(O.hat, p);
+        return opening ? null : shell; // the shell, open at the visor
       }, false);
       paint(B.body, (p) => {
         if (p.face === 'front') {
