@@ -52,7 +52,7 @@ const BUCKLES = ['#d1b25a', '#c4c4c4'].map(hex);
 
 export type HairStyle = 'short' | 'sidePart' | 'long' | 'bob' | 'ponytail' | 'braid' | 'pigtails' | 'bun' | 'curly' | 'dreads' | 'sideBraid' | 'spiky' | 'buzz' | 'mohawk' | 'bald';
 export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots' | 'hollow' | 'alien';
-export type MouthStyle = 'none' | 'line' | 'lips' | 'smile';
+export type MouthStyle = 'none' | 'line' | 'lips' | 'smile' | 'grin' | 'smirk' | 'open';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'beard';
 export type Accessory = 'none' | 'beanie' | 'sunglasses';
 export type TopStyle = 'tshirt' | 'longsleeve' | 'hoodie' | 'jacket' | 'stripes' | 'tank';
@@ -129,6 +129,8 @@ export interface SkinSpec {
   face: {
     eyes: EyeStyle; eyeColor: RGB; brows: boolean; mouth: MouthStyle;
     facialHair: FacialHair; blush: boolean; accessory: Accessory; accessoryColor: RGB;
+    /** freckles across the cheeks; makeup: eyeshadow and lipstick colour (unset on older specs) */
+    freckles?: boolean; makeup?: RGB | null;
   };
   outfit: {
     top: TopStyle; topColor: RGB; accent: RGB; tucked: boolean;
@@ -159,6 +161,9 @@ const genHair = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['hair
 const genEyeColor = (rng: Rng, wild: boolean, skin: RGB) =>
   pickDistinct(() => (wild && rng() < 0.4 ? pick(rng, WILD_EYES) : pick(rng, EYES)), [skin], 70);
 
+/** Eyeshadow / lipstick colours. */
+const MAKEUP = ['#c0305a', '#8a2a6a', '#d0587a', '#6a3a9a', '#2a5ab0', '#a05a3a', '#c88a30', '#2a8a7a'].map(hex);
+
 const genFace = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['face'] => {
   const eyes = weighted<EyeStyle>(rng, g === 'female' ? { classic: 18, big: 22, lashes: 48, dots: 12, hollow: 0, alien: 0 }
     : g === 'male' ? { classic: 50, big: 18, lashes: 0, dots: 32, hollow: 0, alien: 0 }
@@ -170,11 +175,13 @@ const genFace = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['face
     eyes,
     eyeColor: genEyeColor(rng, wild, skin),
     brows: rng() < 0.6,
-    mouth: weighted<MouthStyle>(rng, { none: 25, line: 30, lips, smile: 30 }),
+    mouth: weighted<MouthStyle>(rng, { none: 20, line: 26, lips, smile: 26, grin: 10, smirk: 8, open: 3 }),
     facialHair,
     blush: g === 'female' || eyes === 'lashes' ? rng() < 0.5 : rng() < 0.12,
     accessory: weighted<Accessory>(rng, { none: 72, beanie: 15, sunglasses: 13 }),
     accessoryColor: pick(rng, CLOTHES),
+    freckles: rng() < 0.16,
+    makeup: rng() < (g === 'female' ? 0.35 : eyes === 'lashes' ? 0.25 : 0.03) ? pick(rng, MAKEUP) : null,
   };
 };
 
@@ -244,7 +251,7 @@ const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolea
   if (parts.face) {
     spec.face = {
       ...spec.face,
-      eyes: 'hollow', brows: false, blush: false, facialHair: 'none',
+      eyes: 'hollow', brows: false, blush: false, facialHair: 'none', freckles: false, makeup: null,
       mouth: rng() < 0.6 ? 'line' : 'none',
       eyeColor: rng() < 0.5 ? hex('#1d2a1a') : pick(rng, [hex('#c23b2b'), hex('#d9c84a'), hex('#4ad9c8')]),
       accessory: rng() < 0.15 ? 'beanie' : 'none',
@@ -607,15 +614,24 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
     if (face.facialHair === 'stubble' && y >= 6 && x >= 1 && x <= 6) base = { c: mix(skin, facialHairColor, 0.3), m: 'skin' };
     if (face.facialHair === 'beard' && (y >= 6 || (y === 5 && (x === 0 || x === 7)))) base = { c: facialHairColor, m: 'hair' };
     if (face.facialHair === 'mustache' && y === 6 && x >= 2 && x <= 5) base = { c: facialHairColor, m: 'hair' };
+    if (face.freckles && naturalSkin && base.m === 'skin' && ((y === 5 && (x === 2 || x === 5)) || (y === 6 && (x === 1 || x === 6)))) {
+      base = { c: mix(skin, hex('#8a4a2a'), 0.3), m: 'skin' };
+    }
 
     // Mouth (row 6, or row 7 under a mustache)
     const mouthRow = face.facialHair === 'mustache' ? 7 : 6;
     if (y === mouthRow && face.mouth !== 'none') {
       const dark = face.facialHair === 'beard' ? scale(facialHairColor, 0.6) : scale(skin, 0.68);
       if (face.mouth === 'line' && (x === 3 || x === 4)) return { c: dark, m: 'flat' };
-      if (face.mouth === 'lips' && (x === 3 || x === 4)) return { c: mix(skin, hex('#b84a5a'), 0.5), m: 'flat' };
-      if (face.mouth === 'smile' && x >= 2 && x <= 5) return { c: x === 2 || x === 5 ? scale(skin, 0.86) : dark, m: 'flat' };
+      const lip = face.makeup ? mix(face.makeup, skin, 0.2) : mix(skin, hex('#b84a5a'), 0.5);
+      if (face.mouth === 'lips' && (x === 3 || x === 4)) return { c: lip, m: 'flat' };
+      if (face.mouth === 'smile' && x >= 2 && x <= 5) return { c: x === 2 || x === 5 ? scale(skin, 0.86) : face.makeup ? lip : dark, m: 'flat' };
+      if (face.mouth === 'grin' && x >= 2 && x <= 5) return { c: x === 2 || x === 5 ? dark : hex('#f4f0e8'), m: 'flat' }; // teeth showing
+      if (face.mouth === 'smirk' && (x === 3 || x === 4)) return { c: face.makeup ? lip : dark, m: 'flat' };
+      if (face.mouth === 'open' && (x === 3 || x === 4)) return { c: scale(dark, 0.7), m: 'flat' };
     }
+    if (face.mouth === 'smirk' && y === mouthRow - 1 && x === 5 && face.facialHair !== 'mustache') return { c: scale(skin, 0.75), m: 'flat' }; // the raised corner
+    if (face.mouth === 'open' && y === mouthRow + 1 && (x === 3 || x === 4)) return { c: mix(scale(skin, 0.5), hex('#b84a5a'), 0.3), m: 'flat' };
 
     // Eyes
     if (face.accessory === 'sunglasses') {
@@ -628,14 +644,20 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
           if (y === 4 && mirrorX === 2) return { c: iris, m: 'flat' };
           break;
         case 'big':
+          // eye shine: a catchlight in the top of the iris
           if ((y === 3 || y === 4) && mirrorX === 1) return { c: WHITE, m: 'flat' };
-          if ((y === 3 || y === 4) && mirrorX === 2) return { c: y === 4 ? scale(iris, 0.7) : iris, m: 'flat' };
+          if ((y === 3 || y === 4) && mirrorX === 2) return { c: y === 4 ? scale(iris, 0.7) : mix(iris, WHITE, 0.4), m: 'flat' };
+          if (face.makeup && y === 2 && (mirrorX === 1 || mirrorX === 2) && !(y < F[x])) return { c: mix(skin, face.makeup, 0.5), m: 'skin' };
           break;
-        case 'lashes':
+        case 'lashes': {
+          const lash = scale(hair.style === 'bald' ? NEAR_BLACK : browColor, 0.7);
           if (y === 4 && mirrorX === 1) return { c: WHITE, m: 'flat' };
           if (y === 4 && mirrorX === 2) return { c: iris, m: 'flat' };
-          if (y === 3 && mirrorX === 1) return { c: scale(hair.style === 'bald' ? NEAR_BLACK : browColor, 0.7), m: 'flat' };
+          if (y === 3 && mirrorX === 1) return { c: lash, m: 'flat' };
+          if (face.makeup && y === 3 && mirrorX === 0) return { c: lash, m: 'flat' }; // winged liner
+          if (face.makeup && y === 3 && mirrorX === 2) return { c: mix(skin, face.makeup, 0.55), m: 'skin' }; // eyeshadow
           break;
+        }
         case 'hollow':
           if (y === 4 && (mirrorX === 1 || mirrorX === 2)) return { c: mirrorX === 2 ? mix(iris, NEAR_BLACK, 0.5) : scale(skin, 0.35), m: 'flat' };
           if (y === 3 && mirrorX === 2) return { c: scale(skin, 0.7), m: 'skin' };
