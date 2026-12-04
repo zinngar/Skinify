@@ -170,32 +170,6 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
   const sd = seed & 0xffff;
   const arms = [B.rightArm, B.leftArm];
   const legs = [B.rightLeg, B.leftLeg];
-  /**
-   * Armour shading: every metal plate gets a bevel from its outline — a bright top edge and a
-   * glint in the top-left corner, a shadow along the bottom and right — so plates read as hard,
-   * raised metal rather than cloth.
-   */
-  const bevel = (fn: (p: Px) => Paint) => (p: Px): Paint => {
-    const base = fn(p);
-    if (!base || base.m !== 'metal' || p.face === 'top' || p.face === 'bottom') return base;
-    const plateAt = (dx: number, dy: number) => {
-      const x = p.x + dx, y = p.y + dy;
-      if (x < 0 || y < 0 || x >= p.w || y >= p.h) return true; // carries on round the corner
-      const q = fn({ ...p, x, y, fd: p.face === 'right' ? p.w - 1 - x : p.face === 'left' ? x : 0 });
-      return !!q && q.m === 'metal';
-    };
-    const up = plateAt(0, -1), down = plateAt(0, 1), left = plateAt(-1, 0), right = plateAt(1, 0);
-    let f = 1;
-    if (!up && !down) f = 1.12; // a thin strip
-    else if (!up) f = left ? 1.22 : 1.36; // top edge, brightest at the corner
-    else if (!down) f = 0.7;
-    else if (!left) f = 1.1;
-    if (!right && up) f *= 0.84;
-    f *= 1.06 - 0.14 * (p.y / Math.max(1, p.h - 1)); // sheen: lighter at the top of each face, darker below
-    if (up && down && left && right && p.x === 1 && p.w >= 4) f *= 1.12; // a highlight line down the plate
-    return { ...base, c: scale(base.c, f) };
-  };
-  const paintA: BoxPainter = (b, fn, faceShading) => paint(b, bevel(fn), faceShading);
   const { mot } = paintKit(paint, sd);
   const core = mix(glow, WHITE, 0.6); // the bright middle of a glowing blade or light
 
@@ -255,13 +229,13 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'back' && p.y === 6) return metal(scale(main, 0.8));
         return plate(b, p);
       };
-      paintA(B.head, (p) => helmet(B.head, p));
-      paintA(O.hat, (p) => {
+      paint(B.head, (p) => helmet(B.head, p));
+      paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
         const shell = helmet(O.hat, p);
         return opening ? null : shell;
       }, false);
-      paintA(B.body, (p) => {
+      paint(B.body, (p) => {
         if (p.face === 'front') {
           if (p.y <= 5) return p.x === 3 || p.x === 4 ? metal(scale(main, 0.88)) : plate(B.body, p); // chest plates
           if (p.y === 6 || p.y === 7) return flat(p.x % 2 ? alt : accent); // ribbed undersuit
@@ -272,26 +246,26 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (isSide(p) && (p.y === 6 || p.y === 7)) return flat(alt);
         return plate(B.body, p);
       });
-      for (const a of arms) paintA(a, (p) => {
+      for (const a of arms) paint(a, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return flat(alt); // gloves
         if (p.face === 'top' || p.y <= 3) return plate(a, p); // shoulder plates
         if (p.y <= 5) return flat(alt);
         return plate(a, p); // forearm plates
       });
-      for (const l of legs) paintA(l, (p) => {
+      for (const l of legs) paint(l, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return metal(scale(main, 0.8)); // boots
         if (p.y === 5) return flat(alt); // knees
         return plate(l, p);
       });
       // raised armour plates on the outer layer, with the undersuit showing between them
-      paintA(O.jacket, (p) => {
+      paint(O.jacket, (p) => {
         if (p.face === 'front') return p.y <= 5 ? (p.x === 3 || p.x === 4 ? metal(scale(main, 0.88)) : plate(O.jacket, p)) : null; // chest plates
         if (p.face === 'back') return p.y >= 1 && p.y <= 6 && p.x >= 1 && p.x <= 6 ? metal(scale(main, p.y === 1 ? 0.95 : 0.82)) : null; // backpack
         if (p.face === 'top') return plate(O.jacket, p);
         return isSide(p) && p.y <= 5 ? plate(O.jacket, p) : null;
       }, false);
-      for (const s of [O.rightSleeve, O.leftSleeve]) paintA(s, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 3 || (p.y >= 6 && p.y <= 9) ? plate(s, p) : null));
-      for (const l of [O.rightPants, O.leftPants]) paintA(l, (p) => (p.face === 'bottom' || p.face === 'top' ? null : (p.y <= 3 || (p.y >= 6 && p.y <= 9)) && p.face !== 'back' ? plate(l, p) : null));
+      for (const s of [O.rightSleeve, O.leftSleeve]) paint(s, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 3 || (p.y >= 6 && p.y <= 9) ? plate(s, p) : null));
+      for (const l of [O.rightPants, O.leftPants]) paint(l, (p) => (p.face === 'bottom' || p.face === 'top' ? null : (p.y <= 3 || (p.y >= 6 && p.y <= 9)) && p.face !== 'back' ? plate(l, p) : null));
       break;
     }
 
@@ -314,15 +288,15 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'right' && p.y >= 2 && p.y <= 4 && p.fd >= 3 && p.fd <= 4) return flat(glow); // sensor light
         return worn(b, p);
       };
-      paintA(B.head, (p) => helmet(B.head, p));
+      paint(B.head, (p) => helmet(B.head, p));
       // the helmet shell on the hat layer (open at the visor slit), with a rangefinder sticking up on one side
-      paintA(O.hat, (p) => {
+      paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
         if (p.face === 'right' && p.fd === 4 && p.y <= 3) return metal(p.y === 3 ? glow : scale(main, 0.8));
         const shell = helmet(O.hat, p);
         return opening ? null : shell;
       }, false);
-      paintA(B.body, (p) => {
+      paint(B.body, (p) => {
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && p.x >= 1 && p.x <= 6) return worn(B.body, p); // chest plate
           if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return cloth(LEATHER); // bandolier
@@ -337,19 +311,19 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (isSide(p) && p.y === 8) return cloth(LEATHER);
         return suit(B.body, p);
       });
-      for (const a of arms) paintA(a, (p) => {
+      for (const a of arms) paint(a, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return cloth(scale(alt, 0.6));
         if (p.face === 'top' || p.y <= 2) return worn(a, p); // shoulder pads
         if (p.y >= 6) return worn(a, p); // gauntlets
         return suit(a, p);
       });
-      for (const l of legs) paintA(l, (p) => {
+      for (const l of legs) paint(l, (p) => {
         if (p.face === 'bottom' || p.y >= 9) return cloth(p.y === 9 ? scale(BOOT, 1.6) : BOOT);
         if (p.y >= 4 && p.y <= 5) return worn(l, p); // knee pads
         return suit(l, p);
       });
       // raised plates, bandolier and jetpack on the outer layer
-      paintA(O.jacket, (p) => {
+      paint(O.jacket, (p) => {
         if (p.face === 'front') {
           if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return cloth(LEATHER); // bandolier
           return p.y >= 1 && p.y <= 4 && p.x >= 1 && p.x <= 6 ? worn(O.jacket, p) : null; // chest plate
@@ -360,11 +334,11 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }
         return null;
       }, false);
-      for (const s of [O.rightSleeve, O.leftSleeve]) paintA(s, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 2 || (p.y >= 6 && p.y <= 9) ? worn(s, p) : null));
-      for (const l of [O.rightPants, O.leftPants]) paintA(l, (p) => (p.face !== 'bottom' && p.face !== 'top' && p.face !== 'back' && p.y >= 4 && p.y <= 5 ? worn(l, p) : null));
+      for (const s of [O.rightSleeve, O.leftSleeve]) paint(s, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 2 || (p.y >= 6 && p.y <= 9) ? worn(s, p) : null));
+      for (const l of [O.rightPants, O.leftPants]) paint(l, (p) => (p.face !== 'bottom' && p.face !== 'top' && p.face !== 'back' && p.y >= 4 && p.y <= 5 ? worn(l, p) : null));
       if (c.flag) {
         // a weathered poncho over the shoulders
-        paintA(O.jacket, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 5 ? mot(O.jacket, p, accent, 0.08) : null), false);
+        paint(O.jacket, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 5 ? mot(O.jacket, p, accent, 0.08) : null), false);
       }
       break;
     }
@@ -459,8 +433,8 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if ((p.face === 'right' || p.face === 'left') && p.y >= 3 && p.y <= 5 && p.fd >= 3 && p.fd <= 5) return metal(scale(main, 0.8)); // ear caps
         return plate(b, p);
       };
-      paintA(B.head, (p) => helmet(B.head, p));
-      paintA(O.hat, (p) => {
+      paint(B.head, (p) => helmet(B.head, p));
+      paint(O.hat, (p) => {
         if (helm === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
         if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3 && helm !== 'hooded') return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
         if (helm === 'horned' && (p.face === 'right' || p.face === 'left')) {
@@ -478,7 +452,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         const shell = helmet(O.hat, p);
         return opening ? null : shell; // the shell, open at the visor
       }, false);
-      paintA(B.body, (p) => {
+      paint(B.body, (p) => {
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && (p.x <= 2 || p.x >= 5) && p.x >= 1 && p.x <= 6) return plate(B.body, p); // chest plates
           if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5 && armour !== 'scout') return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
@@ -496,13 +470,13 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (isSide(p) && p.y === 8) return cloth(LEATHER);
         return suit(B.body, p);
       });
-      for (const a of arms) paintA(a, (p) => {
+      for (const a of arms) paint(a, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return cloth(scale(alt, 0.75)); // gloves
         if (p.face === 'top' || p.y <= 2) return plate(a, p, p.y === 2 && isSide(p) ? trim : main); // pauldrons
         if (p.y >= 6 && (armour !== 'scout' || p.y >= 7)) return plate(a, p, p.y === 6 && isSide(p) ? trim : main); // vambraces
         return suit(a, p);
       });
-      for (const l of legs) paintA(l, (p) => {
+      for (const l of legs) paint(l, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return cloth(p.y === 10 && isSide(p) ? scale(BOOT, 1.6) : BOOT);
         if (p.face === 'front' && p.y >= 1 && p.y <= 3 && armour !== 'scout') return plate(l, p); // thigh plates
         if (p.face === 'front' && p.y >= 6 && p.y <= 9) return plate(l, p, p.y === 6 ? trim : main); // shin guards
@@ -516,7 +490,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         return metal(y % 2 ? scale(main, u ? 0.72 : 0.84) : scale(main, u ? 0.96 : 1.1));
       };
       const bands = (b: Box, p: Px): Paint => (p.y % 3 === 2 ? flat(scale(alt, 0.8)) : plate(b, p)); // two-row bands with dark gaps
-      paintA(O.jacket, (p) => {
+      paint(O.jacket, (p) => {
         if (p.face === 'bottom') return null;
         const { x, y } = p;
         if (p.face === 'back' && c.flag) return y >= 1 && y <= 7 && x >= 1 && x <= 6 ? (x === 3 || x === 4 ? metal(y === 1 ? trim : scale(main, 0.7)) : plate(O.jacket, p, y === 7 ? scale(main, 0.6) : main)) : null; // jetpack
@@ -554,7 +528,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }
         return null;
       }, false);
-      for (const s of [O.rightSleeve, O.leftSleeve]) paintA(s, (p) => {
+      for (const s of [O.rightSleeve, O.leftSleeve]) paint(s, (p) => {
         if (p.face === 'bottom') return null;
         const { y } = p;
         const top = p.face === 'top';
@@ -580,7 +554,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }
         return null;
       }, false);
-      for (const l of [O.rightPants, O.leftPants]) paintA(l, (p) => {
+      for (const l of [O.rightPants, O.leftPants]) paint(l, (p) => {
         if (p.face === 'bottom' || p.face === 'top') return null;
         const { y } = p;
         const front = p.face === 'front';
@@ -605,7 +579,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       if (c.flag2 && !c.flag && c.pattern === 0) {
         // a long dark cloak down the back, held by a strap across the chest
         const cloak = mix(alt, hex('#4a4652'), 0.35);
-        paintA(O.jacket, (p) => {
+        paint(O.jacket, (p) => {
           if (p.face === 'back') return cloth(p.x % 3 === 1 ? scale(cloak, 0.8) : cloak); // folds
           if (p.face === 'top') return p.y >= 2 ? cloth(cloak) : null;
           if (p.face === 'front' && Math.abs(p.x - (7 - p.y * 0.75)) < 0.6 && p.y <= 8) return cloth(LEATHER); // strap
@@ -613,7 +587,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }, false);
       } else if (c.flag2 && !c.flag) {
         // a short cape off one shoulder
-        paintA(O.jacket, (p) => (p.face === 'back' && p.x <= 4 ? cloth(p.x === 4 ? scale(trim, 0.8) : scale(trim, 0.9)) : p.face === 'top' && p.x <= 4 && p.y >= 2 ? cloth(trim) : null), false);
+        paint(O.jacket, (p) => (p.face === 'back' && p.x <= 4 ? cloth(p.x === 4 ? scale(trim, 0.8) : scale(trim, 0.9)) : p.face === 'top' && p.x <= 4 && p.y >= 2 ? cloth(trim) : null), false);
       }
       break;
     }

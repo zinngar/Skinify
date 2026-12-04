@@ -147,6 +147,31 @@ export const hash = (...n: number[]) => {
 
 export type BoxPainter = (b: Box, painter: (p: Px) => Paint, faceShading?: boolean) => void;
 
+/**
+ * Metal shading for every skin: a plate is shaded from its outline (asking the painter about the
+ * pixels around it) — a bright top edge with a glint at the top-left corner, a shadow along the
+ * bottom and right, a top-to-bottom sheen and a highlight line — so it reads as hard, raised
+ * metal rather than cloth.
+ */
+function bevel(painter: (p: Px) => Paint, base: { c: RGB; m: Material }, f: Face, x: number, y: number, w: number, h: number): Paint {
+  const metalAt = (dx: number, dy: number) => {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= w || ny >= h) return true; // carries on round the corner
+    const q = painter({ face: f, x: nx, y: ny, w, h, fd: f === 'right' ? w - 1 - nx : f === 'left' ? nx : 0 });
+    return !!q && q.m === 'metal';
+  };
+  const up = metalAt(0, -1), down = metalAt(0, 1), left = metalAt(-1, 0), right = metalAt(1, 0);
+  let k = 1;
+  if (!up && !down) k = 1.12; // a thin strip
+  else if (!up) k = left ? 1.22 : 1.36; // top edge, brightest at the corner
+  else if (!down) k = 0.7;
+  else if (!left) k = 1.1;
+  if (!right && up) k *= 0.84;
+  k *= 1.06 - 0.14 * (y / Math.max(1, h - 1)); // sheen: lighter at the top of each face
+  if (up && down && left && right && x === 1 && w >= 4) k *= 1.12; // a highlight line down the plate
+  return { ...base, c: scale(base.c, k) };
+}
+
 /** Returns a function that paints every face of a box into `px` via a per-pixel painter. */
 export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint, gx: number, gy: number) => Paint): BoxPainter =>
   (b, painter, faceShading = true) => {
@@ -157,6 +182,7 @@ export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint,
           // Side faces: right face's front edge is its right edge (x = w-1); left face's is x = 0.
           const fd = f === 'right' ? fw - 1 - x : f === 'left' ? x : 0;
           let p = painter({ face: f, x, y, w: fw, h: fh, fd });
+          if (p && p.m === 'metal' && f !== 'top' && f !== 'bottom') p = bevel(painter, p, f, x, y, fw, fh);
           if (post) p = post(p, fx + x, fy + y);
           if (!p) continue;
           let c = faceShading ? scale(p.c, FACE_SHADE[f]) : p.c;
