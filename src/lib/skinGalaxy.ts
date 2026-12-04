@@ -31,12 +31,17 @@ export const GALAXY_VARIANTS: Record<GalaxyKind, Record<string, number>> = {
   smuggler: { smuggler: 1 },
 };
 
-/** Clan warrior variants are "helmet.armour", so the outfit re-roll mixes both. */
+/** Clan warrior variants are "helmet.armour.finish", so the outfit re-roll mixes all three. */
 const CLAN_HELMS: Record<string, number> = { tvisor: 22, slits: 10, lenses: 10, crest: 10, chevron: 10, horned: 8, skull: 8, respirator: 8, fins: 8, cyclops: 8, hooded: 8 };
 const CLAN_ARMOURS: Record<string, number> = { plate: 25, heavy: 15, scout: 15, scale: 15, commander: 15, segmented: 15 };
+/** clean paint, paint worn through to bare steel, or steel streaks running down from the top */
+const CLAN_FINISHES: Record<string, number> = { clean: 45, worn: 30, streaks: 25 };
 for (const [h, a] of Object.entries(CLAN_HELMS)) {
-  for (const [r, b] of Object.entries(CLAN_ARMOURS)) GALAXY_VARIANTS.clanWarrior[`${h}.${r}`] = a * b;
+  for (const [r, b] of Object.entries(CLAN_ARMOURS)) {
+    for (const [f, w] of Object.entries(CLAN_FINISHES)) GALAXY_VARIANTS.clanWarrior[`${h}.${r}.${f}`] = a * b * w;
+  }
 }
+const STEEL = hex('#b4bcc8');
 
 // ---------------------------------------------------------------------------
 // Colors
@@ -53,7 +58,7 @@ const STRIPES = H('#c8202a', '#2050c0', '#f0c020', '#1f8a3a', '#e07020', '#6a2aa
 /** Clan warrior armor: [plates, trim]. */
 const CLAN_ARMOR: [string, string][] = [
   ['#9aa0a8', '#5a6068'], ['#6a7078', '#c8a040'], ['#8a3a2e', '#d8d0c0'], ['#2e6a6a', '#c8c8c0'], ['#3a4a6a', '#c88a30'],
-  ['#c8a040', '#3a3a3e'], ['#4a5a3a', '#a8a090'], ['#d8d4cc', '#8a2a2a'], ['#3a3a40', '#c83030'], ['#7a5a8a', '#d8c070'],
+  ['#c8a040', '#3a3a3e'], ['#4a5a3a', '#a8a090'], ['#d8d4cc', '#8a2a2a'], ['#3a3a40', '#c83030'], ['#7a5a8a', '#d8c070'], ['#1e2a7a', '#b4bcc8'], ['#5a1e22', '#b4bcc8'],
 ];
 const SAND_WRAPS = H('#c8b08a', '#b89c74', '#d8c8a8', '#a89070', '#c0a888');
 const SCARVES = H('#8a3a2a', '#3a5a7a', '#6a6a3a', '#7a4a6a', '#c8a040');
@@ -339,12 +344,22 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
     }
 
     case 'clanWarrior': {
-      const [helm, armour = 'plate'] = c.variant.split('.');
+      const [helm, armour = 'plate', finish = 'clean'] = c.variant.split('.');
       const trim = accent;
       const visor = glow;
       // polished plates with a highlight edge on the top rows
+      const faceNo = (p: Px) => ['top', 'bottom', 'right', 'front', 'left', 'back'].indexOf(p.face);
       const plate = (b: Box, p: Px, col: RGB = main): Paint => {
         const [x, y] = at(b, p);
+        if (col === main && finish !== 'clean') {
+          // bare steel showing through the paint: chips (worn), or streaks running down from the top
+          const head = b === B.head || b === O.hat;
+          const r = hash(p.x, p.y, faceNo(p), sd);
+          const drip = 1 + Math.floor(hash(p.x, faceNo(p), sd + 7) * (head ? 5 : 3));
+          const steel = finish === 'worn' ? r < 0.11 || (p.face === 'top' && r < 0.4)
+            : p.face === 'top' || p.y < drip || (p.y === drip && r < 0.3);
+          if (steel) return metal(p.face === 'top' || r < 0.15 ? scale(STEEL, 1.1) : r > 0.85 ? scale(STEEL, 0.85) : STEEL);
+        }
         return metal(p.face === 'top' ? scale(col, 1.08) : hash(x, y, sd) < 0.08 ? scale(col, 0.88) : col);
       };
       const suit = (b: Box, p: Px) => mot(b, p, alt, 0.05);
@@ -441,7 +456,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && (p.x <= 2 || p.x >= 5) && p.x >= 1 && p.x <= 6) return plate(B.body, p); // chest plates
           if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5 && armour !== 'scout') return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
-          if (p.y === 8) return p.x === 1 || p.x === 6 ? cloth(scale(LEATHER, 1.2)) : cloth(LEATHER); // belt and pouches
+          if (p.y === 8) return p.x === 3 || p.x === 4 ? metal(hex('#c88a30')) : p.x === 1 || p.x === 6 ? cloth(scale(LEATHER, 1.2)) : cloth(LEATHER); // belt, buckle and pouches
           if (p.y === 0 && p.x >= 2 && p.x <= 5) return metal(trim); // collar
         }
         if (p.face === 'back') {
@@ -559,7 +574,16 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         }
         return null;
       }, false);
-      if (c.flag2 && !c.flag) {
+      if (c.flag2 && !c.flag && c.pattern === 0) {
+        // a long dark cloak down the back, held by a strap across the chest
+        const cloak = mix(alt, hex('#4a4652'), 0.35);
+        paint(O.jacket, (p) => {
+          if (p.face === 'back') return cloth(p.x % 3 === 1 ? scale(cloak, 0.8) : cloak); // folds
+          if (p.face === 'top') return p.y >= 2 ? cloth(cloak) : null;
+          if (p.face === 'front' && Math.abs(p.x - (7 - p.y * 0.75)) < 0.6 && p.y <= 8) return cloth(LEATHER); // strap
+          return null;
+        }, false);
+      } else if (c.flag2 && !c.flag) {
         // a short cape off one shoulder
         paint(O.jacket, (p) => (p.face === 'back' && p.x <= 4 ? cloth(p.x === 4 ? scale(trim, 0.8) : scale(trim, 0.9)) : p.face === 'top' && p.x <= 4 && p.y >= 2 ? cloth(trim) : null), false);
       }
