@@ -3,7 +3,7 @@ import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
-import { editMask, type BodyPart, type LayerTarget, type ToolId } from '../lib/paintOps';
+import { editMask, type BodyPart, type LayerTarget, type PatternId, type StampId, type ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -40,9 +40,14 @@ interface SkinContextType {
   /** Show the skin check (opened after an import). */
   checkOpen: boolean;
   setCheckOpen: (open: boolean) => void;
-  /** The gradient tool's end colour. */
+  /** The gradient tool's end colour (also the pattern fill's second colour). */
   brushColor2: string;
   setBrushColor2: (color: string) => void;
+  /** The stamp tool's shape and the pattern fill's pattern. */
+  stamp: StampId;
+  setStamp: (id: StampId) => void;
+  pattern: PatternId;
+  setPattern: (id: PatternId) => void;
   /** Which layer the brush paints, and body parts it must not touch. */
   layer: LayerTarget;
   setLayer: (layer: LayerTarget) => void;
@@ -124,6 +129,8 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [checkOpen, setCheckOpen] = useState(false);
   const [addonHistory, setAddonHistory] = useState<AddonEntry[]>([]);
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
+  const [stamp, setStamp] = useState<StampId>('star');
+  const [pattern, setPattern] = useState<PatternId>('stripes');
   const [layer, setLayer] = useState<LayerTarget>('both');
   const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
   const toggleProtected = useCallback((part: BodyPart) => {
@@ -413,7 +420,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,

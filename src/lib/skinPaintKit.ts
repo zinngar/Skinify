@@ -17,6 +17,7 @@ export const at = (b: Box, p: Px): [number, number] => {
 };
 export const cloth = (c: RGB): Paint => ({ c, m: 'cloth' });
 export const metal = (c: RGB): Paint => ({ c, m: 'metal' });
+export const leather = (c: RGB): Paint => ({ c, m: 'leather' });
 export const flat = (c: RGB): Paint => ({ c, m: 'flat' });
 export const isSide = (p: Px) => p.face !== 'top' && p.face !== 'bottom';
 /** Mirror an 8-wide x so 0..3 reads the same on both halves. */

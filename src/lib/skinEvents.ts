@@ -8,7 +8,7 @@ import {
   hash, hex, hsl, mix, mottle, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
-import { BOOT, BRIGHT, H, LEATHER, at, cloth, distinct, flat, isSide, metal, mx, numberAt, paintKit, randomHue } from './skinPaintKit.ts';
+import { BOOT, BRIGHT, H, LEATHER, at, cloth, distinct, flat, isSide, leather, metal, mx, numberAt, paintKit, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
 export type EventKind =
@@ -231,7 +231,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
           return cloth(main);
         });
       }
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 8 ? cloth(BOOT) : p.y === 7 ? cloth(scale(BOOT, 2)) : cloth(main)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 8 ? leather(BOOT) : p.y === 7 ? leather(scale(BOOT, 2)) : cloth(main)));
       paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
         // pompom on the top of the hat, over the back edge so it shows from above and behind
@@ -259,7 +259,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       paint(B.body, (p) => {
         if (!isSide(p)) return cloth(main);
         if (p.y === 0 || (p.y === 1 && p.x % 2 === 0)) return cloth(alt); // zigzag collar
-        if (p.y === 8) return front34(p) ? metal(accent) : cloth(LEATHER); // belt
+        if (p.y === 8) return front34(p) ? metal(accent) : leather(LEATHER); // belt
         if (p.y === 11 && p.x % 2 === 1) return cloth(alt); // zigzag hem
         return cloth(main);
       });
@@ -313,7 +313,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
           return knit(a, p, main);
         });
       }
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(scale(LEATHER, 0.8)) : mot(l, p, glow, 0.07)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? leather(scale(LEATHER, 0.8)) : mot(l, p, glow, 0.07)));
       if (c.flag) {
         paint(O.hat, (p) => {
           if (p.face === 'bottom') return null;
@@ -362,7 +362,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       for (const a of arms) paint(a, (p) => (p.y >= 10 && p.face !== 'top' ? null : p.y === 9 && isSide(p) ? flat(accent) : mot(a, p, alt, 0.05)));
       for (const l of legs) {
         paint(l, (p) => {
-          if (p.face === 'bottom' || p.y === 11) return cloth(BOOT);
+          if (p.face === 'bottom' || p.y === 11) return leather(BOOT);
           if (p.y >= 6) return cloth(p.y % 2 ? NEAR_BLACK : main); // striped socks
           return mot(l, p, scale(alt, 0.8), 0.05);
         });
@@ -491,7 +491,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       }
       for (const l of legs) {
         paint(l, (p) => {
-          if (p.face === 'bottom' || p.y >= 10) return cloth(BOOT); // cleats
+          if (p.face === 'bottom' || p.y >= 10) return leather(BOOT); // cleats
           if (p.y >= 7) return cloth(main); // socks
           return cloth(sideStripe(p) ? main : accent);
         });
@@ -539,7 +539,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       }
       for (const l of legs) {
         paint(l, (p) => {
-          if (p.face === 'bottom' || p.y === 11) return cloth(BOOT);
+          if (p.face === 'bottom' || p.y === 11) return leather(BOOT);
           if (p.y >= 7) return cloth(main); // socks
           return cloth(sideStripe(p) && p.x === 1 ? main : shirt);
         });
@@ -575,7 +575,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
       for (const l of legs) {
         paint(l, (p) => {
           if (p.face === 'bottom' || p.y === 11) return metal(hex('#c9ccd1')); // blades
-          if (p.y === 10) return cloth(BOOT); // skates
+          if (p.y === 10) return leather(BOOT); // skates
           if (p.y <= 4) return cloth(glow); // padded shorts
           return cloth(p.y === 7 ? alt : main); // socks
         });
@@ -718,7 +718,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
     case 'racer': {
       paint(B.body, (p) => {
         if (!isSide(p)) return cloth(main);
-        if (p.y === 0) return cloth(BOOT); // collar
+        if (p.y === 0) return leather(BOOT); // collar
         if (p.face === 'front' || p.face === 'back') {
           if (c.pattern === 0 ? p.x === 3 || p.x === 4 : c.pattern === 1 ? p.x === 2 || p.x === 5 : p.y === 5 || p.y === 6) return cloth(alt); // stripes
           if (p.face === 'front' && p.y >= 2 && p.y <= 3 && (p.x === 0 || p.x === 1)) return flat(accent); // sponsor patches
@@ -728,7 +728,7 @@ export function paintEventCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
         return cloth(main);
       });
       for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 9 ? cloth(p.y === 9 ? accent : NEAR_BLACK) : sideStripe(p) ? cloth(alt) : cloth(main)));
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(BOOT) : sideStripe(p) ? cloth(alt) : cloth(main)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? leather(BOOT) : sideStripe(p) ? cloth(alt) : cloth(main)));
       paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
         if (p.face === 'top') return metal(p.x === 3 || p.x === 4 ? alt : main);

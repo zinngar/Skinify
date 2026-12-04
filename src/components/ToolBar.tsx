@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight, ShieldCheck, Package } from 'lucide-react';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight, ShieldCheck, Package, Columns2 } from 'lucide-react';
+import StencilOptions from './StencilOptions';
 import SkinCheck from './SkinCheck';
 import { makeSkinPack } from '../lib/bedrock';
 import { canvasPng, downloadBlob } from '../lib/zip';
 import RecolorPanel from './RecolorPanel';
 import PalettePanel from './PalettePanel';
-import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
+import { BODY_PARTS, copySide, type LayerTarget } from '../lib/paintOps';
 import { ColorPicker, ColorService, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
@@ -16,8 +17,17 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
     loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize,
-    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2, checkOpen, setCheckOpen, armModel
+    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2, checkOpen, setCheckOpen, armModel, saveHistory
   } = useSkin();
+
+  /** Copy one half of the skin onto the other, mirrored (undoable). */
+  const copyHalf = (from: 'left' | 'right') => {
+    const ctx = canvasRef.current?.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    const img = ctx.getImageData(0, 0, 64, 64);
+    ctx.putImageData(new ImageData(copySide(img.data, from, armModel), 64, 64), 0, 0);
+    saveHistory();
+  };
   const [color, setColor] = useColor(brushColor);
   // follow brush colour changes made elsewhere (picker tool, palettes, gradient swap)
   const [synced, setSynced] = useState(brushColor);
@@ -89,6 +99,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
           </div>
         )}
         {tool === 'gradient' && <p className="-mt-2 text-[10px] text-zinc-500 px-1">Drag across an area of one colour. "Set end" uses the current brush colour as the end.</p>}
+        <StencilOptions />
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMirror(!mirror)}
@@ -115,6 +126,15 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
               </button>
             ))}
           </div>
+        </div>
+        <div className="flex items-center gap-2 text-[11px]">
+          <span className="text-zinc-500 px-1" title="Copy one half of the whole skin onto the other, mirrored (as seen from the front)">Copy side</span>
+          <button onClick={() => copyHalf('left')} className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold" title="Copy the left half (as you look at the front) onto the right">
+            <Columns2 size={13} /> Left → right
+          </button>
+          <button onClick={() => copyHalf('right')} className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold" title="Copy the right half (as you look at the front) onto the left">
+            Right → left <Columns2 size={13} />
+          </button>
         </div>
       </div>
 

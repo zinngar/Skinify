@@ -8,7 +8,7 @@ import {
   colorDistance, hash, hex, mix, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
-import { BOOT, H, LEATHER, at, cloth, flat, isSide, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
+import { BOOT, H, LEATHER, at, cloth, flat, isSide, leather, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
 export type GalaxyKind = 'spaceKnight' | 'trooper' | 'bountyHunter' | 'clanWarrior' | 'starPilot' | 'scavenger' | 'smuggler';
@@ -299,8 +299,8 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       paint(B.body, (p) => {
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && p.x >= 1 && p.x <= 6) return worn(B.body, p); // chest plate
-          if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return cloth(LEATHER); // bandolier
-          if (p.y === 8) return cloth(LEATHER);
+          if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return leather(LEATHER); // bandolier
+          if (p.y === 8) return leather(LEATHER);
         }
         if (p.face === 'back' && p.y >= 1 && p.y <= 8) {
           // jetpack: two tanks with nozzles
@@ -308,7 +308,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
           if (p.x === 3 || p.x === 4) return metal(scale(main, 0.6));
           return p.y === 1 ? flat(glow) : worn(B.body, p);
         }
-        if (isSide(p) && p.y === 8) return cloth(LEATHER);
+        if (isSide(p) && p.y === 8) return leather(LEATHER);
         return suit(B.body, p);
       });
       for (const a of arms) paint(a, (p) => {
@@ -325,7 +325,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       // raised plates, bandolier and jetpack on the outer layer
       paint(O.jacket, (p) => {
         if (p.face === 'front') {
-          if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return cloth(LEATHER); // bandolier
+          if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return leather(LEATHER); // bandolier
           return p.y >= 1 && p.y <= 4 && p.x >= 1 && p.x <= 6 ? worn(O.jacket, p) : null; // chest plate
         }
         if (p.face === 'back' && p.y >= 1 && p.y <= 8 && p.x >= 1 && p.x <= 6) {
@@ -456,7 +456,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && (p.x <= 2 || p.x >= 5) && p.x >= 1 && p.x <= 6) return plate(B.body, p); // chest plates
           if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5 && armour !== 'scout') return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
-          if (p.y === 8) return p.x === 3 || p.x === 4 ? metal(hex('#c88a30')) : p.x === 1 || p.x === 6 ? cloth(scale(LEATHER, 1.2)) : cloth(LEATHER); // belt, buckle and pouches
+          if (p.y === 8) return p.x === 3 || p.x === 4 ? metal(hex('#c88a30')) : p.x === 1 || p.x === 6 ? leather(scale(LEATHER, 1.2)) : leather(LEATHER); // belt, buckle and pouches
           if (p.y === 0 && p.x >= 2 && p.x <= 5) return metal(trim); // collar
         }
         if (p.face === 'back') {
@@ -467,7 +467,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
           }
           if (!c.flag && armour !== 'scout' && p.y >= 1 && p.y <= 5 && p.x >= 1 && p.x <= 6) return plate(B.body, p); // back plate
         }
-        if (isSide(p) && p.y === 8) return cloth(LEATHER);
+        if (isSide(p) && p.y === 8) return leather(LEATHER);
         return suit(B.body, p);
       });
       for (const a of arms) paint(a, (p) => {
@@ -510,8 +510,8 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
             if (isSide(p) && y === 4) return flat(scale(alt, 0.8));
             return plate(O.jacket, p, y === 7 ? trim : main);
           case 'scout':
-            if (front && x === y - 1 && y >= 1) return cloth(LEATHER); // bandolier
-            if (p.face === 'back' && x === 8 - y && y >= 1) return cloth(LEATHER);
+            if (front && x === y - 1 && y >= 1) return leather(LEATHER); // bandolier
+            if (p.face === 'back' && x === 8 - y && y >= 1) return leather(LEATHER);
             if (front && y >= 1 && y <= 4 && x >= 2 && x <= 5) return plate(O.jacket, p);
             return null;
           case 'scale':
@@ -542,7 +542,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
             return y >= 7 ? plate(s, p, rim(7)) : null; // gauntlet
           case 'scout':
             if (s === O.leftSleeve && (top || y <= 2)) return plate(s, p, rim(2)); // one pauldron
-            if (y >= 7 && y <= 9) return y === 8 ? metal(trim) : cloth(LEATHER); // bracer
+            if (y >= 7 && y <= 9) return y === 8 ? metal(trim) : leather(LEATHER); // bracer
             return null;
           case 'scale':
             return top ? plate(s, p) : y <= 5 ? scales(s, p) : null;
@@ -582,7 +582,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         paint(O.jacket, (p) => {
           if (p.face === 'back') return cloth(p.x % 3 === 1 ? scale(cloak, 0.8) : cloak); // folds
           if (p.face === 'top') return p.y >= 2 ? cloth(cloak) : null;
-          if (p.face === 'front' && Math.abs(p.x - (7 - p.y * 0.75)) < 0.6 && p.y <= 8) return cloth(LEATHER); // strap
+          if (p.face === 'front' && Math.abs(p.x - (7 - p.y * 0.75)) < 0.6 && p.y <= 8) return leather(LEATHER); // strap
           return null;
         }, false);
       } else if (c.flag2 && !c.flag) {
@@ -661,13 +661,13 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         paint(O.hat, (p) => (p.face === 'front' && p.y === 2 && p.x >= 1 && p.x <= 6 ? (p.x === 3 || p.x === 4 ? metal(accent) : flat(mix(hex('#e0a040'), NEAR_BLACK, 0.3))) : null), false);
       }
       paint(B.body, (p) => {
-        if (p.y === 8 && isSide(p)) return p.face === 'front' && (p.x === 3 || p.x === 4) ? metal(accent) : cloth(LEATHER);
-        if (p.face === 'front' && p.y >= 9 && p.y <= 10 && p.x >= 5 && p.x <= 6) return cloth(scale(LEATHER, 1.2)); // pouch
+        if (p.y === 8 && isSide(p)) return p.face === 'front' && (p.x === 3 || p.x === 4) ? metal(accent) : leather(LEATHER);
+        if (p.face === 'front' && p.y >= 9 && p.y <= 10 && p.x >= 5 && p.x <= 6) return leather(scale(LEATHER, 1.2)); // pouch
         return wrap(B.body, p);
       });
       for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(alt) : p.y % 3 === 0 ? cloth(alt) : wrap(a, p)));
       for (const l of legs) paint(l, (p) => {
-        if (p.face === 'bottom' || p.y >= 10) return cloth(scale(LEATHER, 0.8));
+        if (p.face === 'bottom' || p.y >= 10) return leather(scale(LEATHER, 0.8));
         if (p.y >= 6) return cloth((p.x + p.y) % 2 ? alt : scale(main, 0.95)); // shin wraps
         return cloth(scale(main, 0.88));
       });
@@ -680,11 +680,11 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'front') {
           if (p.x >= 2 && p.x <= 5) {
             if (p.y <= 1 && (p.x === 3 || p.x === 4)) return { c: h.skin, m: 'skin' }; // open collar
-            return p.y === 8 ? (p.x === 3 || p.x === 4 ? metal(hex('#c8b070')) : cloth(LEATHER)) : cloth(alt);
+            return p.y === 8 ? (p.x === 3 || p.x === 4 ? metal(hex('#c8b070')) : leather(LEATHER)) : cloth(alt);
           }
-          return p.y === 8 ? cloth(LEATHER) : cloth(main); // open vest
+          return p.y === 8 ? leather(LEATHER) : cloth(main); // open vest
         }
-        if (p.y === 8 && isSide(p)) return cloth(LEATHER);
+        if (p.y === 8 && isSide(p)) return leather(LEATHER);
         return cloth(main);
       });
       for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? null : p.y === 9 && isSide(p) ? cloth(scale(alt, 0.88)) : cloth(alt)));
@@ -692,8 +692,8 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         if (p.face === 'bottom' || p.y >= 9) return cloth(p.y === 9 ? scale(BOOT, 1.6) : BOOT);
         const outer = i === 0 ? 'right' : 'left';
         if (p.face === outer && p.x === 1) return cloth(glow); // stripe down the outside
-        if (i === 0 && p.face === outer && p.y >= 1 && p.y <= 5 && p.x >= 2) return p.y === 1 ? cloth(NEAR_BLACK) : cloth(LEATHER); // holster
-        if (i === 0 && p.face === 'front' && p.x === 0 && p.y >= 1 && p.y <= 4) return cloth(LEATHER);
+        if (i === 0 && p.face === outer && p.y >= 1 && p.y <= 5 && p.x >= 2) return p.y === 1 ? cloth(NEAR_BLACK) : leather(LEATHER); // holster
+        if (i === 0 && p.face === 'front' && p.x === 0 && p.y >= 1 && p.y <= 4) return leather(LEATHER);
         return cloth(c.accent);
       }));
       break;

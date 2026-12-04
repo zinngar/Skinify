@@ -5,7 +5,7 @@ import {
 } from 'skinview3d';
 import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { linePoints, paintPoints, type Point } from '../lib/paintOps';
+import { fillRegion, linePoints, mirrorPoint, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
 import { Maximize2, RotateCcw, Pause, Play, Brush } from 'lucide-react';
 
 const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[] = [
@@ -25,7 +25,7 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, tool, brushColor, mirror, saveHistory, setBrushColor, layer, paintMask,
+    canvasRef: skinCanvasRef, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
@@ -54,8 +54,21 @@ const SkinViewer3D: React.FC = () => {
     });
     if (container) ro.observe(container);
 
+    // The mouse wheel scrolls the side panel; Ctrl/⌘ + wheel (or a trackpad pinch) zooms the model.
+    // The capture listener on the container runs before the controls' own wheel handler on the canvas.
+    const gate = (e: WheelEvent) => {
+      if (viewerRef.current) viewerRef.current.controls.enableZoom = e.ctrlKey || e.metaKey;
+    };
+    const restore = () => {
+      if (viewerRef.current) viewerRef.current.controls.enableZoom = true; // keep pinch-zoom on touch
+    };
+    container?.addEventListener('wheel', gate, { capture: true, passive: true });
+    container?.addEventListener('wheel', restore, { passive: true });
+
     return () => {
       ro.disconnect();
+      container?.removeEventListener('wheel', gate, { capture: true });
+      container?.removeEventListener('wheel', restore);
       if (viewerRef.current) {
         viewerRef.current.dispose();
         viewerRef.current = null;
@@ -138,6 +151,21 @@ const SkinViewer3D: React.FC = () => {
       if (d[3]) setBrushColor('#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
       return;
     }
+    if (tool === 'stamp' || tool === 'pattern') {
+      if (s.changed) return; // one stamp or fill per tap
+      if (tool === 'stamp') paintPoints(ctx, stampPoints(p, stamp), { mode: 'brush', color: brushColor, mirror, model: armModel, mask: paintMask });
+      else {
+        const img = ctx.getImageData(0, 0, 64, 64);
+        const region = fillRegion(img.data, p, paintMask);
+        const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+        if (m) region.push(...fillRegion(img.data, m, paintMask));
+        paintPattern(img.data, region, pattern, brushColor, brushColor2);
+        ctx.putImageData(img, 0, 0);
+      }
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
+      return;
+    }
     // join nearby hits so quick strokes have no gaps (far apart means another face: just a dot)
     const near = s.last && Math.abs(s.last.x - p.x) <= 3 && Math.abs(s.last.y - p.y) <= 3;
     const points = near ? linePoints(s.last!, p) : [p];
@@ -179,6 +207,7 @@ const SkinViewer3D: React.FC = () => {
     <div ref={containerRef} className="relative border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden shadow-xl group">
       <canvas
         ref={canvasRef}
+        title={painting ? undefined : 'Drag to turn • Ctrl + scroll to zoom'}
         className={`block touch-none ${painting ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

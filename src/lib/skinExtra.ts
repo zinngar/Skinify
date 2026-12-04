@@ -7,7 +7,7 @@ import {
   hash, hex, mix, mottle, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
-import { BOOT, H, LEATHER, at, cloth, distinct, flat, isSide, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
+import { BOOT, H, LEATHER, at, cloth, distinct, flat, isSide, leather, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
 export type ExtraKind =
@@ -632,7 +632,7 @@ export function paintExtraCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLik
         return suit(B.body, p);
       });
       for (const a of arms) paint(a, (p) => (p.y >= 9 && p.face !== 'top' ? null : p.y === 8 && isSide(p) ? cloth(scale(main, 0.85)) : suit(a, p)));
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(BOOT) : suit(l, p)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? leather(BOOT) : suit(l, p)));
       paint(O.rightPants, (p) => (p.face === 'back' && p.y >= 1 && p.y <= 3 + (p.x % 2) && (p.x === 1 || p.x === 2) ? cloth(alt) : null), false); // rag in the back pocket
       if (c.flag) {
         paint(O.hat, (p) => {

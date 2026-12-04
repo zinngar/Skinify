@@ -68,18 +68,16 @@ function DesktopLayout() {
       </main>
 
       {/* Right Sidebar - Preview & References */}
-      <aside className="flex flex-col border-l border-zinc-800 w-80 bg-zinc-900">
+      <aside className="w-80 shrink-0 min-h-0 overflow-y-auto custom-scrollbar border-l border-zinc-800 bg-zinc-900">
         <div className="p-5 space-y-4 border-b border-zinc-800 bg-zinc-950/30">
           <Preview />
           <Randomizer />
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
-          <Library className="p-5 pb-0 empty:hidden" />
-          <div className="border-b border-zinc-800">
-            <SkinSearch />
-          </div>
-          <ReferenceManager />
+        <Library className="p-5 pb-0 empty:hidden" />
+        <div className="border-b border-zinc-800">
+          <SkinSearch />
         </div>
+        <ReferenceManager />
       </aside>
     </div>
   );

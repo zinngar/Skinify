@@ -7,7 +7,7 @@ import {
   hash, hex, hsl, mix, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
-import { BOOT, BRIGHT, H, LEATHER, at, cloth, distinct, flat, isSide, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
+import { BOOT, BRIGHT, H, LEATHER, at, cloth, distinct, flat, isSide, leather, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
 export type MoreKind =
@@ -206,7 +206,7 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
       });
       for (const a of arms) paint(a, (p) => (p.y >= 10 && p.face !== 'top' ? null : p.y === 9 && isSide(p) ? ermine(a, p) : p.y <= 2 && !king ? cloth(scale(main, 1.2)) : cloth(main)));
       if (king) {
-        for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? cloth(BOOT) : cloth(scale(main, 0.55))));
+        for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? leather(BOOT) : cloth(scale(main, 0.55))));
         paint(O.jacket, (p) => (p.face === 'back' ? cloth(main) : null), false); // cape
         for (const o of [O.rightPants, O.leftPants]) paint(o, (p) => (p.face === 'back' ? (p.y >= 10 ? ermine(o, p) : cloth(main)) : null), false);
       } else {
@@ -293,12 +293,12 @@ export function paintMoreCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
       };
       paint(B.body, (p) => {
         if (!isSide(p)) return cloth(alt);
-        if (p.y === 8) return front34(p) ? metal(hex('#e0b830')) : cloth(LEATHER); // belt
+        if (p.y === 8) return front34(p) ? metal(hex('#e0b830')) : leather(LEATHER); // belt
         return mot(B.body, p, alt, 0.05);
       });
       if (!fem) paint(O.jacket, (p) => (p.face === 'front' && p.x >= 2 && p.x <= 5 && p.y <= 3 - (p.x === 2 || p.x === 5 ? 1 : 0) ? beard(O.jacket, p) : null), false); // long beard
       for (const a of arms) paint(a, (p) => (p.y >= 10 && p.face !== 'top' ? null : mot(a, p, alt, 0.05)));
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? cloth(LEATHER) : cloth(glow)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? leather(LEATHER) : cloth(glow)));
       paint(O.hat, (p) => {
         if (p.face === 'bottom') return null;
         if (p.face === 'top') return cloth(scale(main, p.x >= 2 && p.x <= 5 && p.y >= 2 && p.y <= 5 ? 1.15 : 1)); // pointed hat
