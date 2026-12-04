@@ -50,7 +50,7 @@ const BUCKLES = ['#d1b25a', '#c4c4c4'].map(hex);
 // Spec
 // ---------------------------------------------------------------------------
 
-export type HairStyle = 'short' | 'sidePart' | 'long' | 'bob' | 'spiky' | 'buzz' | 'mohawk' | 'bald';
+export type HairStyle = 'short' | 'sidePart' | 'long' | 'bob' | 'ponytail' | 'braid' | 'spiky' | 'buzz' | 'mohawk' | 'bald';
 export type EyeStyle = 'classic' | 'big' | 'lashes' | 'dots' | 'hollow' | 'alien';
 export type MouthStyle = 'none' | 'line' | 'lips' | 'smile';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'beard';
@@ -145,9 +145,9 @@ const genHairColor = (rng: Rng, wild: boolean, skin: RGB): RGB =>
   pickDistinct(() => (wild && rng() < 0.5 ? pick(rng, WILD_HAIR) : pick(rng, HAIR)), [skin], 120);
 
 const HAIR_STYLES: Record<Gender | 'any', Record<HairStyle, number>> = {
-  any: { short: 24, sidePart: 20, long: 16, bob: 10, spiky: 10, buzz: 8, mohawk: 3, bald: 4 },
-  female: { long: 38, bob: 24, sidePart: 14, short: 10, spiky: 6, buzz: 2, mohawk: 2, bald: 1 },
-  male: { short: 30, sidePart: 22, buzz: 14, spiky: 12, long: 6, bob: 2, mohawk: 3, bald: 8 },
+  any: { short: 24, sidePart: 20, long: 16, bob: 10, ponytail: 6, braid: 3, spiky: 10, buzz: 8, mohawk: 3, bald: 4 },
+  female: { long: 32, bob: 20, ponytail: 16, braid: 9, sidePart: 12, short: 8, spiky: 5, buzz: 2, mohawk: 2, bald: 1 },
+  male: { short: 30, sidePart: 22, buzz: 14, spiky: 12, long: 6, bob: 2, ponytail: 3, braid: 1, mohawk: 3, bald: 8 },
 };
 
 const genHair = (rng: Rng, wild: boolean, skin: RGB, g?: Gender): SkinSpec['hair'] => ({
@@ -238,7 +238,7 @@ const zombify = (rng: Rng, wild: boolean, spec: SkinSpec, parts: { skin?: boolea
       : jitter(rng, hue ?? 105, 36, 40);
   }
   if (parts.hair) {
-    spec.hair.style = weighted<HairStyle>(rng, { bald: 40, short: 20, sidePart: 15, spiky: 15, long: 10, bob: 0, buzz: 0, mohawk: 0 });
+    spec.hair.style = weighted<HairStyle>(rng, { bald: 40, short: 20, sidePart: 15, spiky: 15, long: 10, bob: 0, ponytail: 0, braid: 0, buzz: 0, mohawk: 0 });
     spec.hair.color = zombieHairColor(rng, spec.skin);
   }
   if (parts.face) {
@@ -512,6 +512,9 @@ const HAIR_SHAPES: Record<HairStyle, { F: number[]; S: number[]; B: number }> = 
   sidePart: { F: [3, 3, 2, 1, 1, 1, 1, 2], S: [2, 2, 3, 3, 3, 4, 4, 4], B: 4 },
   long: { F: [3, 2, 2, 1, 1, 2, 2, 3], S: [3, 4, 7, 8, 8, 8, 8, 8], B: 8 },
   bob: { F: [3, 3, 3, 3, 3, 3, 3, 3], S: [3, 4, 5, 6, 6, 6, 6, 6], B: 6 },
+  // pulled back off the face: neat sides, full back, the tail is drawn on the body
+  ponytail: { F: [2, 1, 1, 1, 1, 1, 1, 2], S: [2, 2, 3, 3, 4, 5, 6, 7], B: 8 },
+  braid: { F: [2, 2, 1, 1, 1, 1, 2, 2], S: [2, 2, 3, 3, 4, 5, 6, 7], B: 8 },
   spiky: { F: [2, 1, 2, 1, 1, 2, 1, 2], S: [2, 2, 2, 3, 3, 3, 4, 4], B: 4 },
   buzz: { F: [1, 1, 1, 1, 1, 1, 1, 1], S: [1, 1, 1, 1, 1, 2, 2, 2], B: 2 },
   mohawk: { F: [0, 0, 0, 2, 2, 0, 0, 0], S: [0, 0, 0, 0, 0, 0, 0, 0], B: 0 },
@@ -765,6 +768,31 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
       if (y >= end) return null;
       const strand = x % 2 ? 0.9 : 1;
       return { c: scale(hair.color, y === end - 1 ? strand * 0.8 : y === 0 ? strand * 0.92 : strand), m: 'hair' };
+    }, false);
+  }
+  // a ponytail or braid: a hair tie at the back of the head, then the tail down the middle of the back
+  if (hair.style === 'ponytail' || hair.style === 'braid') {
+    const [r, g, b] = hair.color;
+    const tie = pick(makeRng(r * 65536 + g * 256 + b), [hex('#d03a5a'), hex('#3a7ad0'), hex('#e0c040'), hex('#2a2a30'), hex('#8a4ac0'), hex('#f0f0f0')]);
+    const braid = hair.style === 'braid';
+    const len = braid ? 9 : 6 + Math.floor(hash(r, g, b, 13) * 3);
+    paintBox(OVERLAY_BOXES.hat, ({ face: f, x, y }) => (f === 'back' && (x === 3 || x === 4) && (y === 5 || y === 6)
+      ? (y === 5 ? { c: tie, m: 'cloth' } : { c: scale(hair.color, 0.9), m: 'hair' }) : null), false);
+    paintBox(OVERLAY_BOXES.jacket, ({ face: f, x, y }) => {
+      if (f === 'top') return (x === 3 || x === 4) && y === 0 ? { c: hair.color, m: 'hair' } : null;
+      if (f !== 'back' || y >= len) return null;
+      if (braid) {
+        if (x !== 3 && x !== 4) return null;
+        if (y === len - 2) return { c: tie, m: 'cloth' }; // tie at the end
+        if (y === len - 1) return x === 3 ? { c: scale(hair.color, 0.85), m: 'hair' } : null; // tuft
+        // plaits crossing over each other
+        return { c: scale(hair.color, (x + y) % 2 ? 0.78 : 1.05), m: 'hair' };
+      }
+      // the tail fans out a little, then narrows to a tip
+      const w = y <= 1 ? 1 : y >= len - 2 ? 1 : 2;
+      const m = x <= 3 ? 3 - x : x - 4; // 0 = the middle two columns
+      if (m >= w || (y === len - 1 && x === 4)) return null;
+      return { c: scale(hair.color, y === len - 1 ? 0.8 : m === 1 ? 0.86 : x % 2 ? 0.92 : 1), m: 'hair' };
     }, false);
   }
 
