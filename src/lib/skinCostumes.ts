@@ -37,6 +37,8 @@ export interface CostumeSpec {
 
 /** The parts of the human spec a costume may adjust. Kept structural to avoid a circular import. */
 export interface HumanLike {
+  /** 'female' or 'male' (unset on older specs) */
+  gender?: string;
   skin: RGB;
   hair: { style: string; color: RGB; flip: boolean };
   face: { eyes: string; eyeColor: RGB; brows: boolean; mouth: string; facialHair: string; blush: boolean; accessory: string; accessoryColor: RGB };
@@ -113,8 +115,14 @@ const VARIANTS: Record<CostumeKind, Record<string, number>> = {
 };
 
 /** New style for a costume: variant, layout pattern and switches. */
-export function genCostumeStyle(rng: Rng, c: CostumeSpec) {
-  c.variant = weighted(rng, VARIANTS[c.kind]);
+/** Variants that belong to one look (a queen's gown, a swimsuit), keyed by costume kind. */
+const GENDER_VARIANTS: Partial<Record<CostumeKind, Record<string, string>>> = {
+  royal: { female: 'queen', male: 'king' },
+  swimmer: { female: 'suit', male: 'trunks' },
+};
+
+export function genCostumeStyle(rng: Rng, c: CostumeSpec, gender?: string) {
+  c.variant = (gender && GENDER_VARIANTS[c.kind]?.[gender]) || weighted(rng, VARIANTS[c.kind]);
   c.pattern = randInt(rng, 0, 2);
   c.flag = rng() < 0.5;
   c.flag2 = rng() < 0.5;
@@ -122,6 +130,11 @@ export function genCostumeStyle(rng: Rng, c: CostumeSpec) {
 
 /** Face/hair tweaks a costume needs (alien eyes, wizard beard, no sunglasses under helmets, ...). */
 export function adaptHuman(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
+  adaptCostumeHuman(rng, wild, kind, h, parts);
+  if (h.gender === 'female') h.face.facialHair = 'none'; // costumes add beards and moustaches only to male looks
+}
+
+function adaptCostumeHuman(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
   if (isPopKind(kind)) return adaptPopHuman(rng, wild, kind, h, parts);
   if (kind === 'alien') {
     if (parts.skin) h.skin = wild ? randomHue(rng, 45, 60) : pick(rng, ALIEN_SKIN);
@@ -150,7 +163,7 @@ export function adaptHuman(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanL
 
 export function genCostume(rng: Rng, wild: boolean, kind: CostumeKind, h: HumanLike): CostumeSpec {
   const c: CostumeSpec = { kind, variant: '', main: WHITE, alt: WHITE, accent: WHITE, glow: WHITE, pattern: 0, flag: false, flag2: false };
-  genCostumeStyle(rng, c);
+  genCostumeStyle(rng, c, h.gender);
   adaptHuman(rng, wild, kind, h, { skin: true, hair: true, face: true, outfit: true });
   genCostumeColors(rng, wild, c, h.skin);
   return c;
@@ -355,7 +368,7 @@ export function paintCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, se
         const [x, y] = at(b, p);
         return hash(x, y, sd) < density ? flat(accent) : cloth(main);
       };
-      const beard = c.flag ? (colorDistance(h.hair.color, h.skin) > 90 && h.hair.style !== 'bald' ? h.hair.color : hex('#e6e6e6')) : null;
+      const beard = c.flag && h.gender !== 'female' ? (colorDistance(h.hair.color, h.skin) > 90 && h.hair.style !== 'bald' ? h.hair.color : hex('#e6e6e6')) : null;
       if (beard) {
         paint(B.head, (p) => {
           if (p.face === 'bottom') return { c: beard, m: 'hair' };
