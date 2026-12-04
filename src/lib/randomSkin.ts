@@ -385,7 +385,7 @@ export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
 };
 
 /** Make a whole new spec, or re-roll one part of an existing spec. */
-export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme; gender?: GenderChoice; month?: number } = {}): SkinSpec {
+export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme; gender?: GenderChoice; month?: number; skinTone?: RGB } = {}): SkinSpec {
   const wild = !!opts.wild;
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 32);
   const rng = makeRng(seed);
@@ -396,7 +396,7 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
     const kind = resolveTheme(rng, opts.theme ?? 'human', opts.month);
     if (kind.mob) return genMob(rng, wild, kind.mob, seed);
     const g: Gender = opts.gender && opts.gender !== 'any' ? opts.gender : rng() < 0.5 ? 'female' : 'male';
-    const skin = genSkin(rng, wild);
+    const skin = opts.skinTone ? ([...opts.skinTone] as RGB) : genSkin(rng, wild);
     const hair = genHair(rng, wild, skin, g);
     const spec: SkinSpec = { seed, gender: g, skin, hair, face: genFace(rng, wild, skin, g), outfit: genOutfit(rng, wild, skin, hair.color, g) };
     if (kind.costume) spec.costume = genCostume(rng, wild, kind.costume, spec);
@@ -1071,6 +1071,8 @@ export interface RandomOptions {
   gender?: GenderChoice;
   /** Month (0-11) for seasonal "Surprise me" picks; defaults to the current month. */
   month?: number;
+  /** Use this skin tone for new people (e.g. to match a head kept from another skin). */
+  skinTone?: RGB;
 }
 
 const generateWithLocks = (opts: RandomOptions): SkinSpec => {

@@ -75,6 +75,11 @@ interface SkinContextType {
   toggleMixLock: (part: MixPart) => void;
   mixKinds: Record<MixPart, string | null>;
   mix: (part?: MixPart) => Promise<void>;
+  /** Give new people in a mix the skin tone of the kept parts. */
+  matchTone: boolean;
+  setMatchTone: (match: boolean) => void;
+  /** Keep the head on the canvas and roll a new body, arms and legs. */
+  keepHeadRollRest: () => Promise<void>;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -234,6 +239,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
   const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
   const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
+  const [matchTone, setMatchTone] = useState(true);
 
   const toggleLock = useCallback((part: RerollPart) => {
     setLocks((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
@@ -289,24 +295,37 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setMixLocks((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
   }, []);
 
-  /** Re-roll one part, or every unlocked part, keeping the rest of the canvas as it is. */
-  const mix = useCallback(async (part?: MixPart) => {
+  /** Re-roll `parts`, keeping the rest of the canvas as it is (`locked` parts stay even when empty). */
+  const runMix = useCallback(async (parts: MixPart[], locked: MixPart[], themes = mixThemes, together = false) => {
     const gen = await loadGenerator();
     const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    const parts = part ? [part] : gen.MIX_PARTS.filter((p) => !mixLocks.includes(p));
-    if (!parts.length) return;
+    if (!ctx || !parts.length) return;
     // the generators paint classic arms, so mix in classic and convert back
     const model = armModelRef.current;
     const current = gen.convertArms(ctx.getImageData(0, 0, 64, 64).data, model, 'classic');
-    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes: mixThemes, parts, locked: mixLocks, wild: wildColors, gender });
+    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes, parts, locked, wild: wildColors, gender, matchTone, together });
     loadPixels(gen.convertArms(pixels, 'classic', model), model);
     remember(null);
     setMixKinds(kinds);
     // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
-  }, [mixLocks, mixKinds, mixThemes, wildColors, gender, loadPixels, remember]);
+  }, [mixKinds, mixThemes, wildColors, gender, matchTone, loadPixels, remember]);
+
+  /** Re-roll one part, or every unlocked part. */
+  const mix = useCallback(async (part?: MixPart) => {
+    const parts = part ? [part] : (['head', 'body', 'arms', 'legs'] as MixPart[]).filter((p) => !mixLocks.includes(p));
+    await runMix(parts, mixLocks);
+  }, [mixLocks, runMix]);
+
+  const keepHeadRollRest = useCallback(async () => {
+    setRandomMode('mix');
+    setMixLocks(['head']);
+    // one new outfit from the whole-skin theme, so body, arms and legs belong together
+    const themes = { head: mixThemes.head, body: theme, arms: theme, legs: theme };
+    setMixThemes(themes);
+    await runMix(['body', 'arms', 'legs'], ['head'], themes, true);
+  }, [runMix, mixThemes, theme]);
 
   const addAddon = useCallback(async (id: AddonId, color?: string) => {
     const gen = await loadGenerator();
@@ -339,6 +358,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       recent, favorites, isFavorite, toggleFavorite, removeFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
       randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
+      matchTone, setMatchTone, keepHeadRollRest,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
