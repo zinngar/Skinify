@@ -25,7 +25,7 @@ export const GALAXY_VARIANTS: Record<GalaxyKind, Record<string, number>> = {
   spaceKnight: { light: 60, dark: 40 },
   trooper: { white: 30, black: 20, red: 15, sand: 15, forest: 10, grey: 10 },
   bountyHunter: { hunter: 1 },
-  clanWarrior: { tvisor: 40, slits: 20, lenses: 20, crest: 20 },
+  clanWarrior: { tvisor: 22, slits: 10, lenses: 10, crest: 10, chevron: 10, horned: 8, skull: 8, respirator: 8, fins: 8, cyclops: 8, hooded: 8 },
   starPilot: { pilot: 1 },
   scavenger: { scavenger: 1 },
   smuggler: { smuggler: 1 },
@@ -321,6 +321,42 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
               if (p.y === 3 || (p.y === 4 && m >= 1)) return flat(p.y === 3 && m === 3 ? mix(visor, WHITE, 0.25) : visor); // wide visor
               if (p.y === 6 && (p.x === 3 || p.x === 4)) return metal(scale(main, 0.75));
               break;
+            case 'hooded':
+              if (p.y === 3 && m >= 1) return flat(visor);
+              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return flat(visor);
+              break;
+            case 'chevron':
+              // a visor that sweeps down to a point
+              if ((p.y === 3 && m >= 1) || (p.y === 4 && m >= 2) || (p.y === 5 && m === 3)) return flat(visor);
+              if (p.y === 7 && m >= 2) return metal(scale(main, 0.72)); // chin ridge
+              break;
+            case 'horned':
+              if (p.y === 3 && m >= 1) return flat(visor);
+              if (p.y >= 5 && p.y <= 6 && m >= 2 && (p.x + p.y) % 2 === 0) return flat(scale(main, 0.5)); // breathing holes
+              break;
+            case 'skull': {
+              // a skull painted over the faceplate
+              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return flat(visor); // eye sockets
+              if (p.y === 5 && (p.x === 3 || p.x === 4)) return flat(visor); // nose
+              if (p.y === 6 && m >= 1) return metal(p.x % 2 ? trim : scale(trim, 0.7)); // teeth
+              if (p.y === 7 && m >= 2) return metal(p.x % 2 ? scale(trim, 0.7) : trim);
+              if (p.y >= 1 && p.y <= 5) return metal(trim);
+              break;
+            }
+            case 'respirator':
+              if (p.y >= 2 && p.y <= 3 && m >= 1) return flat(p.y === 2 && m === 3 ? mix(visor, WHITE, 0.3) : visor); // tall goggles
+              if (p.y >= 5 && m >= 2) return metal(p.y === 6 && (p.x === 3 || p.x === 4) ? NEAR_BLACK : scale(main, 0.62)); // snout
+              if (p.y === 6 && m === 1) return metal(trim); // filter canisters
+              break;
+            case 'fins':
+              if (p.y === 3 && m >= 1) return flat(visor);
+              if (p.y === 4 && m === 3) return flat(visor);
+              break;
+            case 'cyclops':
+              // one big round lens in a ring
+              if (p.y >= 3 && p.y <= 4 && m >= 2) return flat(p.y === 3 && p.x === 3 ? mix(visor, WHITE, 0.4) : visor);
+              if (((p.y === 2 || p.y === 5) && m === 3) || ((p.y === 3 || p.y === 4) && m === 1)) return metal(trim);
+              break;
           }
           if (c.pattern === 2 && (p.x === 3 || p.x === 4) && p.y <= 2) return metal(trim); // painted stripe
         }
@@ -330,7 +366,18 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       });
       paint(O.hat, (p) => {
         if (c.variant === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
-        if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3) return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
+        if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3 && c.variant !== 'hooded') return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
+        if (c.variant === 'horned' && (p.face === 'right' || p.face === 'left')) {
+          // curved horns sweeping up and back
+          const horn = (p.y === 0 && p.fd === 5) || (p.y === 1 && p.fd >= 4 && p.fd <= 5) || (p.y === 2 && p.fd >= 3 && p.fd <= 4) || (p.y === 3 && p.fd >= 2 && p.fd <= 4);
+          if (horn) return metal(p.y <= 1 ? hex('#ece4d0') : p.y === 2 ? hex('#d4c8aa') : scale(main, 0.7));
+        }
+        if (c.variant === 'fins' && (p.face === 'right' || p.face === 'left') && p.y <= 2 && p.fd >= 4 - p.y && p.fd >= 3) return metal(trim); // swept-back fins
+        if (c.variant === 'hooded' && p.face !== 'bottom') {
+          // a cloth hood over the helmet
+          if (p.face === 'front') return p.y <= 1 || p.x === 0 || p.x === 7 ? cloth(scale(alt, 1.5)) : null;
+          return cloth(p.face === 'top' ? scale(alt, 1.6) : scale(alt, 1.45));
+        }
         return null;
       }, false);
       paint(B.body, (p) => {
