@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight } from 'lucide-react';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight, ShieldCheck, Package } from 'lucide-react';
+import SkinCheck from './SkinCheck';
+import { makeSkinPack } from '../lib/bedrock';
+import { canvasPng, downloadBlob } from '../lib/zip';
 import RecolorPanel from './RecolorPanel';
 import PalettePanel from './PalettePanel';
 import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
@@ -13,7 +16,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
     loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize,
-    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2
+    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2, checkOpen, setCheckOpen, armModel
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
   // follow brush colour changes made elsewhere (picker tool, palettes, gradient swap)
@@ -30,6 +33,11 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   };
 
   const handleDownload = () => exportSkin(canvasRef.current);
+  const handleBedrock = async () => {
+    if (!canvasRef.current) return;
+    const png = await canvasPng(canvasRef.current);
+    downloadBlob(makeSkinPack([{ name: 'My skin', png, slim: armModel === 'slim' }], 'Skin Studio skin'), 'skin-studio-skin.mcpack');
+  };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -37,7 +45,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
     loadImage(url, false)
-      .then(img => loadSkin(normalizeSkin(img)))
+      .then(img => { loadSkin(normalizeSkin(img)); setCheckOpen(true); })
       .catch(() => alert('Could not read that image.'))
       .finally(() => URL.revokeObjectURL(url));
   };
@@ -191,9 +199,23 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             <span className="text-xs font-bold">Import Skin</span>
             <input type="file" className="hidden" accept="image/png" onChange={handleUpload} />
           </label>
+          {checkOpen ? <SkinCheck /> : (
+            <button onClick={() => setCheckOpen(true)} className="flex items-center justify-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-300 transition-colors">
+              <ShieldCheck size={15} />
+              <span className="text-xs font-bold">Check for problems</span>
+            </button>
+          )}
           <button onClick={handleDownload} className="flex items-center justify-center gap-2 px-3 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-white font-bold transition-all shadow-lg shadow-indigo-900/20">
             <Download size={16} />
             <span className="text-xs">Export Skin (PNG)</span>
+          </button>
+          <button
+            onClick={handleBedrock}
+            title="A skin pack for Minecraft Bedrock on Windows, phones and tablets: open the file and Minecraft imports it"
+            className="flex items-center justify-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-300 transition-colors"
+          >
+            <Package size={15} />
+            <span className="text-xs font-bold">Export for Bedrock (.mcpack)</span>
           </button>
         </div>
       </div>

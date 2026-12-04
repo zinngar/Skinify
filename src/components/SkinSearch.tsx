@@ -31,7 +31,7 @@ const Face: React.FC<{ src: string; size: number }> = ({ src, size }) => (
 );
 
 const SkinSearch: React.FC = () => {
-  const { loadSkin, setReferences } = useSkin();
+  const { loadSkin, setReferences, setCheckOpen } = useSkin();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState('');
@@ -71,6 +71,7 @@ const SkinSearch: React.FC = () => {
   const useInEditor = async () => {
     if (!result) return;
     loadSkin(await loadImage(result.dataUrl, false));
+    setCheckOpen(true);
     setNotice(`Loaded ${result.query}'s skin into the editor. Undo to go back.`);
   };
 

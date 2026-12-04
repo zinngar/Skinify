@@ -37,6 +37,9 @@ interface SkinContextType {
   /** Paint the matching pixel on the other side of the body too. */
   mirror: boolean;
   setMirror: (mirror: boolean) => void;
+  /** Show the skin check (opened after an import). */
+  checkOpen: boolean;
+  setCheckOpen: (open: boolean) => void;
   /** The gradient tool's end colour. */
   brushColor2: string;
   setBrushColor2: (color: string) => void;
@@ -109,6 +112,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor, setBrushColor] = useState<string>('#ffffff');
   const [tool, setTool] = useState<ToolId>('brush');
   const [mirror, setMirror] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
   const [layer, setLayer] = useState<LayerTarget>('both');
   const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
@@ -367,7 +371,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, brushColor2, setBrushColor2, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
