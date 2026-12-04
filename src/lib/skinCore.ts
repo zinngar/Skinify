@@ -200,7 +200,8 @@ export const BASE_MASK = regionMask(Object.values(BASE_BOXES));
 export const OVERLAY_MASK = regionMask(Object.values(OVERLAY_BOXES));
 
 /** Returns a list of problems (empty = valid skin). */
-export function validateSkin(px: Uint8ClampedArray): string[] {
+export function validateSkin(px: Uint8ClampedArray, masks: { base: Uint8Array; overlay: Uint8Array } = { base: BASE_MASK, overlay: OVERLAY_MASK }): string[] {
+  const { base: BASE_MASK, overlay: OVERLAY_MASK } = masks;
   const problems: string[] = [];
   let holes = 0, stray = 0, partial = 0;
   for (let i = 0; i < 64 * 64; i++) {

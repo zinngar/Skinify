@@ -1,12 +1,45 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { SkinProvider, useSkin } from './context/SkinContext';
 import ToolBar from './components/ToolBar';
 import { TOOLS, exportSkin } from './lib/tools';
 import PixelEditor from './components/PixelEditor';
-import SkinViewer3D from './components/SkinViewer3D';
 import ReferenceManager from './components/ReferenceManager';
 import SkinSearch from './components/SkinSearch';
-import SkinRandomizer from './components/SkinRandomizer';
+import PreviewControls from './components/PreviewControls';
+
+// The 3D viewer (three.js) and the randomizer (all the skin generators) are the heavy parts,
+// so they load separately and the editor appears first.
+const SkinViewer3D = lazy(() => import('./components/SkinViewer3D'));
+const SkinRandomizer = lazy(() => import('./components/SkinRandomizer'));
+const SkinLibrary = lazy(() => import('./components/SkinLibrary'));
+
+const Loading = ({ className }: { className: string }) => (
+  <div className={`${className} rounded-xl border border-zinc-800 bg-zinc-900/60 animate-pulse`} aria-label="Loading" />
+);
+
+/** The 3D preview with its arms / favorite / share row. */
+const Preview = ({ viewerClass = '' }: { viewerClass?: string }) => (
+  <div className="space-y-2">
+    <div className={viewerClass}>
+      <Suspense fallback={<Loading className="aspect-[4/5]" />}>
+        <SkinViewer3D />
+      </Suspense>
+    </div>
+    <PreviewControls />
+  </div>
+);
+const Randomizer = () => (
+  <Suspense fallback={<Loading className="h-56" />}>
+    <SkinRandomizer />
+  </Suspense>
+);
+const Library = ({ className = '' }: { className?: string }) => (
+  <Suspense fallback={null}>
+    <div className={className}>
+      <SkinLibrary />
+    </div>
+  </Suspense>
+);
 import { useIsDesktop } from './hooks/useMediaQuery';
 import { Undo, Redo, Download, Box, Image as ImageIcon, X, Search, Dices } from 'lucide-react';
 
@@ -37,10 +70,11 @@ function DesktopLayout() {
       {/* Right Sidebar - Preview & References */}
       <aside className="flex flex-col border-l border-zinc-800 w-80 bg-zinc-900">
         <div className="p-5 space-y-4 border-b border-zinc-800 bg-zinc-950/30">
-          <SkinViewer3D />
-          <SkinRandomizer />
+          <Preview />
+          <Randomizer />
         </div>
         <div className="flex-1 overflow-y-auto custom-scrollbar">
+          <Library className="p-5 pb-0 empty:hidden" />
           <div className="border-b border-zinc-800">
             <SkinSearch />
           </div>
@@ -111,10 +145,9 @@ function MobileLayout() {
               {sheet === 'color' && <ToolBar />}
               {sheet === 'preview' && (
                 <div className="p-4 space-y-4 max-w-sm mx-auto">
-                  <div className="max-w-[150px] mx-auto">
-                    <SkinViewer3D />
-                  </div>
-                  <SkinRandomizer />
+                  <Preview viewerClass="max-w-[180px] mx-auto" />
+                  <Randomizer />
+                  <Library />
                 </div>
               )}
               {sheet === 'refs' && <ReferenceManager />}

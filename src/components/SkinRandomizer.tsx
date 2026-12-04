@@ -1,7 +1,7 @@
 import React from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, type GenderChoice, type RerollPart, type Theme } from '../lib/randomSkin';
+import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, seasonName, type GenderChoice, type RerollPart, type Theme } from '../lib/randomSkin';
 import { themeLabel as label } from '../lib/themeLabels';
 import MixMatch from './MixMatch';
 
@@ -51,6 +51,7 @@ const SkinRandomizer: React.FC = () => {
   const creature = isCreature(randomSpec);
   const lockedNames = locks.map((p) => partLabel(p, kind, creature).label.toLowerCase());
   const mobPicked = isMobKind(theme);
+  const season = seasonName();
   const wildToggle = (
     <label className="flex items-center gap-1.5 px-2 py-2 text-[11px] font-semibold text-zinc-400 cursor-pointer select-none" title="Allow fantasy skin tones and bright colors">
       <input type="checkbox" checked={wildColors} onChange={(e) => setWildColors(e.target.checked)} className="w-4 h-4 accent-fuchsia-500" />
@@ -153,6 +154,12 @@ const SkinRandomizer: React.FC = () => {
           </div>
         )}
       </div>
+
+      {theme === 'any' && season && (
+        <p className="-mt-1.5 text-[11px] text-emerald-400/90">
+          {season === 'Holiday' ? '🎄' : season === 'Halloween' ? '🎃' : '🐰'} {season} season: surprises lean {season === 'Spring' ? 'springy' : 'festive'}.
+        </p>
+      )}
 
       {category.id !== 'mob' && lookSwitch}
 

@@ -334,13 +334,27 @@ export const rerollsFor = (spec: SkinSpec | null): RerollPart[] => {
   return ['face', 'outfit', 'colors'];
 };
 
+/** Kinds "Surprise me" leans towards at certain times of year (month 0 = January). */
+const SEASONS: Partial<Record<number, { name: string; chance: number; kinds: CostumeKind[] }>> = {
+  2: { name: 'Spring', chance: 0.1, kinds: ['bunny'] },
+  3: { name: 'Spring', chance: 0.1, kinds: ['bunny'] },
+  9: { name: 'Halloween', chance: 0.35, kinds: ['pumpkin', 'halloweenWitch', 'vampire', 'mummy', 'werewolf', 'scarecrow'] },
+  11: { name: 'Holiday', chance: 0.35, kinds: ['santa', 'elf', 'sweater'] },
+};
+/** The season "Surprise me" is leaning towards this month, if any ('Halloween', 'Holiday', ...). */
+export const seasonName = (month = new Date().getMonth()) => SEASONS[month]?.name ?? null;
+
 type Kind = { mob?: string; costume?: CostumeKind };
-const resolveTheme = (rng: Rng, theme: Theme): Kind => {
+const resolveTheme = (rng: Rng, theme: Theme, month = new Date().getMonth()): Kind => {
   if (theme.startsWith('mob:')) return { mob: pick(rng, ALL_MOBS.filter((m) => m.group === theme.slice(4))).id };
   switch (theme) {
     case 'human': return {};
     case 'mob': return { mob: pick(rng, ALL_MOBS).id };
-    case 'any': return resolveTheme(rng, weighted(rng, { human: 25, mob: 35, costume: 40 }));
+    case 'any': {
+      const season = SEASONS[month];
+      if (season && rng() < season.chance) return { costume: pick(rng, season.kinds) };
+      return resolveTheme(rng, weighted(rng, { human: 25, mob: 35, costume: 40 }));
+    }
     case 'costume': return { costume: pick(rng, pick(rng, COSTUME_GROUPS).kinds) };
     default: {
       if (isMobKind(theme)) return { mob: theme };
@@ -371,7 +385,7 @@ export const themeIncludes = (theme: Theme, spec: SkinSpec): boolean => {
 };
 
 /** Make a whole new spec, or re-roll one part of an existing spec. */
-export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme; gender?: GenderChoice } = {}): SkinSpec {
+export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinSpec | null; part?: RerollPart; theme?: Theme; gender?: GenderChoice; month?: number } = {}): SkinSpec {
   const wild = !!opts.wild;
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 32);
   const rng = makeRng(seed);
@@ -379,7 +393,7 @@ export function generateSpec(opts: { wild?: boolean; seed?: number; base?: SkinS
   const part = base ? opts.part ?? 'all' : 'all';
 
   if (!base || part === 'all') {
-    const kind = resolveTheme(rng, opts.theme ?? 'human');
+    const kind = resolveTheme(rng, opts.theme ?? 'human', opts.month);
     if (kind.mob) return genMob(rng, wild, kind.mob, seed);
     const g: Gender = opts.gender && opts.gender !== 'any' ? opts.gender : rng() < 0.5 ? 'female' : 'male';
     const skin = genSkin(rng, wild);
@@ -1002,6 +1016,8 @@ export interface RandomOptions {
   locks?: RerollPart[];
   /** Female or male look for humans and costumes ('any' picks one, or keeps the current one on re-rolls). */
   gender?: GenderChoice;
+  /** Month (0-11) for seasonal "Surprise me" picks; defaults to the current month. */
+  month?: number;
 }
 
 const generateWithLocks = (opts: RandomOptions): SkinSpec => {
