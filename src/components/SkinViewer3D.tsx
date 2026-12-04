@@ -54,8 +54,21 @@ const SkinViewer3D: React.FC = () => {
     });
     if (container) ro.observe(container);
 
+    // The mouse wheel scrolls the side panel; Ctrl/⌘ + wheel (or a trackpad pinch) zooms the model.
+    // The capture listener on the container runs before the controls' own wheel handler on the canvas.
+    const gate = (e: WheelEvent) => {
+      if (viewerRef.current) viewerRef.current.controls.enableZoom = e.ctrlKey || e.metaKey;
+    };
+    const restore = () => {
+      if (viewerRef.current) viewerRef.current.controls.enableZoom = true; // keep pinch-zoom on touch
+    };
+    container?.addEventListener('wheel', gate, { capture: true, passive: true });
+    container?.addEventListener('wheel', restore, { passive: true });
+
     return () => {
       ro.disconnect();
+      container?.removeEventListener('wheel', gate, { capture: true });
+      container?.removeEventListener('wheel', restore);
       if (viewerRef.current) {
         viewerRef.current.dispose();
         viewerRef.current = null;
@@ -194,6 +207,7 @@ const SkinViewer3D: React.FC = () => {
     <div ref={containerRef} className="relative border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden shadow-xl group">
       <canvas
         ref={canvasRef}
+        title={painting ? undefined : 'Drag to turn • Ctrl + scroll to zoom'}
         className={`block touch-none ${painting ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
