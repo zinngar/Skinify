@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'react';
 import { Minus, Plus, Grid3x3, Maximize } from 'lucide-react';
 
 const MIN_ZOOM = 1;
@@ -6,11 +6,11 @@ const MAX_ZOOM = 40;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
 
 import { useSkin } from '../context/SkinContext';
-import { brushPoints, linePoints, mirrorPoint, paintPoints, rectPoints, type Point } from '../lib/paintOps';
+import { brushPoints, fillRegion, linePoints, mirrorPoint, paintGradient, paintPoints, rectPoints, type Point } from '../lib/paintOps';
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, tool, brushSize, mirror, armModel,
+    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -25,7 +25,7 @@ const PixelEditor: React.FC = () => {
 
   // Pointer / gesture state (refs: they change on every move and must not re-render)
   const pointers = useRef<Map<number, Point>>(new Map());
-  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number> } | null>(null);
+  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number>; region?: number[] } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number; mid: Point; scroll: Point } | null>(null);
   const pendingScroll = useRef<Point | null>(null);
 
@@ -62,6 +62,19 @@ const PixelEditor: React.FC = () => {
       }
     });
   }, [references]);
+
+  // a dark veil over the pixels the brush can't change (other layer, protected parts)
+  const veil = useMemo(() => {
+    if (!paintMask) return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const vctx = c.getContext('2d');
+    if (!vctx) return null;
+    const img = vctx.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i++) if (!paintMask[i]) img.data[i * 4 + 3] = 150;
+    vctx.putImageData(img, 0, 0);
+    return c;
+  }, [paintMask]);
 
   const updateDisplay = useCallback(() => {
     const displayCanvas = displayCanvasRef.current;
@@ -100,6 +113,7 @@ const PixelEditor: React.FC = () => {
 
     // Draw actual skin
     ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, size, size);
+    if (veil) ctx.drawImage(veil, 0, 0, 64, 64, 0, 0, size, size);
 
     if (showGrid && px >= 3) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
@@ -114,7 +128,7 @@ const PixelEditor: React.FC = () => {
       }
       ctx.stroke();
     }
-  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr]);
+  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr, veil]);
 
   // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
@@ -170,12 +184,12 @@ const PixelEditor: React.FC = () => {
     hiddenCanvasRef.current?.getContext('2d', { willReadFrequently: true }) ?? null;
 
   const isShape = tool === 'line' || tool === 'rect';
-  const paintMode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
+  const paintMode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' || tool === 'noise' ? tool : 'brush';
 
   /** Paint the given pixels with the current tool, brush size and mirror setting. */
   const paintAll = (ctx: CanvasRenderingContext2D, points: Point[], touched?: Set<number>) => {
     const pts = brushSize > 1 ? points.flatMap((p) => brushPoints(p, brushSize)) : points;
-    paintPoints(ctx, pts, { mode: paintMode, color: brushColor, mirror, model: armModel, touched });
+    paintPoints(ctx, pts, { mode: paintMode, color: brushColor, mirror, model: armModel, touched, mask: paintMask });
   };
 
   const paintAt = (ctx: CanvasRenderingContext2D, x: number, y: number, touched?: Set<number>) => {
@@ -195,6 +209,14 @@ const PixelEditor: React.FC = () => {
   const drawShape = (ctx: CanvasRenderingContext2D, start: Point, p: Point, snapshot: ImageData | null) => {
     if (snapshot) ctx.putImageData(snapshot, 0, 0);
     paintAll(ctx, (tool === 'line' ? linePoints : rectPoints)(start, p));
+  };
+
+  /** Gradient tool: refill the area from the stroke's start towards `p`, over the snapshot. */
+  const drawGradient = (ctx: CanvasRenderingContext2D, s: { start: Point; snapshot: ImageData | null; region?: number[] }, p: Point) => {
+    if (!s.snapshot || !s.region?.length) return;
+    const img = new ImageData(new Uint8ClampedArray(s.snapshot.data), 64, 64);
+    paintGradient(img.data, s.region, s.start, p, brushColor, brushColor2);
+    ctx.putImageData(img, 0, 0);
   };
 
   const startPinch = () => {
@@ -254,9 +276,13 @@ const PixelEditor: React.FC = () => {
       return;
     }
 
-    const s = { id: e.pointerId, start: p, last: p, snapshot: ctx.getImageData(0, 0, 64, 64), touched: new Set<number>() };
+    const snapshot = ctx.getImageData(0, 0, 64, 64);
+    const inside = p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64;
+    const region = tool === 'gradient' && inside ? fillRegion(snapshot.data, p, paintMask) : undefined;
+    const s = { id: e.pointerId, start: p, last: p, snapshot, touched: new Set<number>(), region };
     stroke.current = s;
-    if (isShape) drawShape(ctx, p, p, null);
+    if (tool === 'gradient') drawGradient(ctx, s, p);
+    else if (isShape) drawShape(ctx, p, p, null);
     else paintAt(ctx, p.x, p.y, s.touched);
     updateDisplay();
   };
@@ -295,7 +321,8 @@ const PixelEditor: React.FC = () => {
     const ctx = getCtx();
     const p = toPixel(e.clientX, e.clientY);
     if (!ctx || !p || (p.x === s.last.x && p.y === s.last.y)) return;
-    if (isShape) drawShape(ctx, s.start, p, s.snapshot);
+    if (tool === 'gradient') drawGradient(ctx, s, p);
+    else if (isShape) drawShape(ctx, s.start, p, s.snapshot);
     // a line between move events so fast strokes don't leave gaps
     else for (const q of linePoints(s.last, p)) paintAt(ctx, q.x, q.y, s.touched);
     s.last = p;
@@ -323,6 +350,7 @@ const PixelEditor: React.FC = () => {
     while (stack.length > 0) {
       const [curX, curY] = stack.pop()!;
       if (curX < 0 || curX >= 64 || curY < 0 || curY >= 64) continue;
+      if (paintMask && !paintMask[curY * 64 + curX]) continue;
 
       const currentColor = getPixelColor(data, curX, curY);
       if (colorsMatch(currentColor, targetColor)) {

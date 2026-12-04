@@ -1,9 +1,9 @@
-import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
-import type { ToolId } from '../lib/paintOps';
+import { editMask, type BodyPart, type LayerTarget, type ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -37,6 +37,19 @@ interface SkinContextType {
   /** Paint the matching pixel on the other side of the body too. */
   mirror: boolean;
   setMirror: (mirror: boolean) => void;
+  /** Show the skin check (opened after an import). */
+  checkOpen: boolean;
+  setCheckOpen: (open: boolean) => void;
+  /** The gradient tool's end colour. */
+  brushColor2: string;
+  setBrushColor2: (color: string) => void;
+  /** Which layer the brush paints, and body parts it must not touch. */
+  layer: LayerTarget;
+  setLayer: (layer: LayerTarget) => void;
+  protectedParts: BodyPart[];
+  toggleProtected: (part: BodyPart) => void;
+  /** Pixels the brush may change, or null for all (from layer and protectedParts). */
+  paintMask: Uint8Array | null;
   brushSize: number;
   setBrushSize: (size: number) => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -54,6 +67,7 @@ interface SkinContextType {
   isFavorite: boolean;
   toggleFavorite: () => void;
   removeFavorite: (id: string) => void;
+  renameFavorite: (id: string, name: string) => void;
   openSaved: (skin: SavedSkin) => void;
   randomSpec: SkinSpec | null;
   wildColors: boolean;
@@ -65,6 +79,8 @@ interface SkinContextType {
   locks: RerollPart[];
   toggleLock: (part: RerollPart) => void;
   randomize: (part?: RerollPart) => Promise<void>;
+  /** "Match my build": a block disguise in one colour (hex). */
+  camoFromColor: (color: string) => Promise<void>;
   randomMode: RandomMode;
   setRandomMode: (mode: RandomMode) => void;
   /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
@@ -99,6 +115,14 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor, setBrushColor] = useState<string>('#ffffff');
   const [tool, setTool] = useState<ToolId>('brush');
   const [mirror, setMirror] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [brushColor2, setBrushColor2] = useState('#1d1d22');
+  const [layer, setLayer] = useState<LayerTarget>('both');
+  const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
+  const toggleProtected = useCallback((part: BodyPart) => {
+    setProtectedParts((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
+  }, []);
+  const paintMask = useMemo(() => editMask(layer, protectedParts), [layer, protectedParts]);
   const [brushSize, setBrushSize] = useState<number>(1);
   const [resetCameraCount, setResetCameraCount] = useState(0);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
@@ -229,6 +253,8 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       : addTo(f, { id: newId(), data, model: armModelRef.current, kind: kindRef.current }, FAVORITES_MAX)));
   }, []);
   const removeFavorite = useCallback((id: string) => setFavorites((f) => f.filter((s) => s.id !== id)), []);
+  const renameFavorite = useCallback((id: string, name: string) =>
+    setFavorites((f) => f.map((s) => (s.id === id ? { ...s, name: name.trim().slice(0, 40) || undefined } : s))), []);
 
   const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
   const [wildColors, setWildColors] = useState(false);
@@ -266,6 +292,17 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     const available = gen.rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
   }, [wildColors, randomSpec, loadPixels, remember, theme, locks, gender]);
+
+  const camoFromColor = useCallback(async (color: string) => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.customCamo(color);
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    setRandomSpec(spec);
+    remember('blockCamo');
+    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo' });
+    setLocks([]);
+  }, [loadPixels, remember]);
 
   /** Open a recent or favorite skin. It is no longer the randomizer's skin, so re-rolls start fresh. */
   const openSaved = useCallback(async (skin: SavedSkin) => {
@@ -350,13 +387,13 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, toggleFavorite, removeFavorite, openSaved,
-      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
+      recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
+      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
       resetCameraCount, resetCamera,

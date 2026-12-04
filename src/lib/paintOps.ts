@@ -2,11 +2,36 @@
  * Pixel operations shared by the 2D editor and painting on the 3D model: brush, eraser,
  * darken/lighten, and mirror drawing (the matching pixel on the other side of the body).
  */
-import { BASE_BOXES, OVERLAY_BOXES, FACES, box, faceRect, type Box } from './skinCore.ts';
+import { BASE_BOXES, BASE_MASK, OVERLAY_BOXES, OVERLAY_MASK, FACES, box, faceRect, regionMask, type Box } from './skinCore.ts';
 import type { ArmModel } from './armModel.ts';
 
-export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten';
+export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten' | 'gradient' | 'noise';
 export type Point = { x: number; y: number };
+/** Which layer the brush may paint: both, the inner (base) layer only, or the outer layer only. */
+export type LayerTarget = 'both' | 'inner' | 'outer';
+export type BodyPart = 'head' | 'body' | 'arms' | 'legs';
+export const BODY_PARTS: BodyPart[] = ['head', 'body', 'arms', 'legs'];
+
+const PART_MASKS: Record<BodyPart, Uint8Array> = {
+  head: regionMask([BASE_BOXES.head, OVERLAY_BOXES.hat]),
+  body: regionMask([BASE_BOXES.body, OVERLAY_BOXES.jacket]),
+  arms: regionMask([BASE_BOXES.rightArm, BASE_BOXES.leftArm, OVERLAY_BOXES.rightSleeve, OVERLAY_BOXES.leftSleeve]),
+  legs: regionMask([BASE_BOXES.rightLeg, BASE_BOXES.leftLeg, OVERLAY_BOXES.rightPants, OVERLAY_BOXES.leftPants]),
+};
+
+/**
+ * The pixels the brush may change (1) for a layer choice and protected body parts, or null when
+ * everything may be painted.
+ */
+export function editMask(layer: LayerTarget, protectedParts: BodyPart[]): Uint8Array | null {
+  if (layer === 'both' && !protectedParts.length) return null;
+  const m = new Uint8Array(64 * 64);
+  for (let i = 0; i < m.length; i++) {
+    const inLayer = layer === 'inner' ? BASE_MASK[i] : layer === 'outer' ? OVERLAY_MASK[i] : BASE_MASK[i] || OVERLAY_MASK[i];
+    m[i] = inLayer && !protectedParts.some((p) => PART_MASKS[p][i]) ? 1 : 0;
+  }
+  return m;
+}
 
 const slim = (b: Box) => box(b.u, b.v, 3, b.h, b.d);
 
@@ -80,13 +105,18 @@ export function brushPoints(p: Point, size: number): Point[] {
 }
 
 export interface PaintOptions {
-  /** brush paints, eraser clears, darken/lighten shade what is there (once per stroke). */
-  mode: 'brush' | 'eraser' | 'darken' | 'lighten';
+  /**
+   * brush paints, eraser clears, darken/lighten shade what is there, noise paints the colour in
+   * slightly varied shades (shading and noise change a pixel once per stroke).
+   */
+  mode: 'brush' | 'eraser' | 'darken' | 'lighten' | 'noise';
   color: string;
   mirror: boolean;
   model: ArmModel;
   /** Pixels already shaded in this stroke, so going over them again doesn't keep darkening. */
   touched?: Set<number>;
+  /** Only pixels set in this mask change (see editMask). */
+  mask?: Uint8Array | null;
 }
 
 /** Apply a paint mode to the given pixels (and their mirror images) on a 64x64 canvas. */
@@ -99,17 +129,68 @@ export function paintPoints(ctx: CanvasRenderingContext2D, points: Point[], o: P
   ctx.fillStyle = o.color;
   for (const { x, y } of all) {
     if (x < 0 || x >= 64 || y < 0 || y >= 64) continue;
+    if (o.mask && !o.mask[y * 64 + x]) continue;
     if (o.mode === 'brush') ctx.fillRect(x, y, 1, 1);
     else if (o.mode === 'eraser') ctx.clearRect(x, y, 1, 1);
     else {
       const key = y * 64 + x;
       if (o.touched?.has(key)) continue;
       o.touched?.add(key);
+      if (o.mode === 'noise') {
+        const f = 0.86 + Math.random() * 0.26;
+        const [r, g, b] = [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(o.color.slice(i, i + 2), 16) * f))));
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(x, y, 1, 1);
+        continue;
+      }
       const px = ctx.getImageData(x, y, 1, 1);
       const d = px.data;
       if (!d[3]) continue;
       for (let i = 0; i < 3; i++) d[i] = o.mode === 'darken' ? Math.round(d[i] * 0.82) : Math.round(d[i] + (255 - d[i]) * 0.2);
       ctx.putImageData(px, x, y);
     }
+  }
+}
+
+/**
+ * The pixels a gradient started at `p` fills: the connected area of p's colour, inside the skin
+ * layout (and the mask, if any).
+ */
+export function fillRegion(px: Uint8ClampedArray, p: Point, mask?: Uint8Array | null): number[] {
+  const at = (i: number) => (px[i * 4] << 24) | (px[i * 4 + 1] << 16) | (px[i * 4 + 2] << 8) | px[i * 4 + 3];
+  const start = p.y * 64 + p.x;
+  const ok = (i: number) => (BASE_MASK[i] || OVERLAY_MASK[i]) && (!mask || mask[i]);
+  if (!ok(start)) return [];
+  const target = at(start);
+  const seen = new Uint8Array(64 * 64);
+  const out: number[] = [];
+  const stack = [start];
+  seen[start] = 1;
+  while (stack.length) {
+    const i = stack.pop()!;
+    out.push(i);
+    const x = i % 64, y = (i / 64) | 0;
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || nx >= 64 || ny < 0 || ny >= 64) continue;
+      const j = ny * 64 + nx;
+      if (seen[j] || !ok(j) || at(j) !== target) continue;
+      seen[j] = 1;
+      stack.push(j);
+    }
+  }
+  return out;
+}
+
+/** Fill `region` with a gradient from colour a (at point `from`) to colour b (at `to`). */
+export function paintGradient(px: Uint8ClampedArray, region: number[], from: Point, to: Point, a: string, b: string) {
+  const ca = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const cb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const len2 = dx * dx + dy * dy || 1;
+  for (const i of region) {
+    const x = i % 64, y = (i / 64) | 0;
+    const t = Math.max(0, Math.min(1, ((x - from.x) * dx + (y - from.y) * dy) / len2));
+    for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(ca[c] + (cb[c] - ca[c]) * t);
+    px[i * 4 + 3] = 255;
   }
 }

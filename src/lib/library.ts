@@ -8,6 +8,8 @@ export interface SavedSkin {
   model: ArmModel;
   /** What the randomizer made ('knight', 'cow', ...), if it came from the randomizer. */
   kind?: string | null;
+  /** A name the user gave it in the gallery. */
+  name?: string;
 }
 
 export const RECENT_MAX = 12;

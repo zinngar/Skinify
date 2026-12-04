@@ -58,6 +58,9 @@ export const normalizeSkin = (img: HTMLImageElement): HTMLCanvasElement => {
     ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, 64, 32);
     mirrorLimb(ctx, 0, 16, 16, 48);  // right leg -> left leg
     mirrorLimb(ctx, 40, 16, 32, 48); // right arm -> left arm
+    // like the game: an old skin's hat area with no see-through pixels is a background, not a hat
+    const hat = ctx.getImageData(32, 0, 32, 16);
+    if (!hat.data.some((v, i) => i % 4 === 3 && v < 128)) ctx.clearRect(32, 0, 32, 16);
   } else {
     ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, 64, 64);
   }

@@ -1,4 +1,4 @@
-import { Paintbrush, Eraser, Pipette, PaintBucket, Slash, Square, Moon, Sun } from 'lucide-react';
+import { Paintbrush, Eraser, Pipette, PaintBucket, Slash, Square, Moon, Sun, Blend, SprayCan } from 'lucide-react';
 import type { ToolId } from './paintOps';
 
 /** The main tools (also on the phone's bottom bar). */
@@ -15,6 +15,8 @@ export const MORE_TOOLS = [
   { id: 'rect', icon: Square, label: 'Box' },
   { id: 'darken', icon: Moon, label: 'Darken' },
   { id: 'lighten', icon: Sun, label: 'Lighten' },
+  { id: 'gradient', icon: Blend, label: 'Gradient' },
+  { id: 'noise', icon: SprayCan, label: 'Texture' },
 ] as const satisfies readonly { id: ToolId; label: string; icon: unknown }[];
 
 export const exportSkin = (canvas: HTMLCanvasElement | null) => {

@@ -1,17 +1,30 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2 } from 'lucide-react';
-import { ColorPicker, useColor } from 'react-color-palette';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight, ShieldCheck, Package } from 'lucide-react';
+import SkinCheck from './SkinCheck';
+import { makeSkinPack } from '../lib/bedrock';
+import { canvasPng, downloadBlob } from '../lib/zip';
+import RecolorPanel from './RecolorPanel';
+import PalettePanel from './PalettePanel';
+import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
+import { ColorPicker, ColorService, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
 const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
-    loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize
+    loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize,
+    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2, checkOpen, setCheckOpen, armModel
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
+  // follow brush colour changes made elsewhere (picker tool, palettes, gradient swap)
+  const [synced, setSynced] = useState(brushColor);
+  if (brushColor !== synced) {
+    setSynced(brushColor);
+    if (color.hex.slice(0, 7).toLowerCase() !== brushColor.toLowerCase()) setColor(ColorService.convert('hex', brushColor));
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleColorChange = (newColor: any) => {
@@ -20,6 +33,11 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   };
 
   const handleDownload = () => exportSkin(canvasRef.current);
+  const handleBedrock = async () => {
+    if (!canvasRef.current) return;
+    const png = await canvasPng(canvasRef.current);
+    downloadBlob(makeSkinPack([{ name: 'My skin', png, slim: armModel === 'slim' }], 'Skin Studio skin'), 'skin-studio-skin.mcpack');
+  };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -27,20 +45,13 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
     loadImage(url, false)
-      .then(img => loadSkin(normalizeSkin(img)))
+      .then(img => { loadSkin(normalizeSkin(img)); setCheckOpen(true); })
       .catch(() => alert('Could not read that image.'))
       .finally(() => URL.revokeObjectURL(url));
   };
 
   const tools = [...TOOLS, ...MORE_TOOLS];
 
-  const palette = [
-    '#ff0000', '#ff8800', '#ffff00', '#00ff00',
-    '#00ffff', '#0000ff', '#8800ff', '#ff00ff',
-    '#ffffff', '#888888', '#444444', '#000000',
-    '#f4cccc', '#fce5cd', '#fff2cc', '#d9ead3',
-    '#d0e0e3', '#cfe2f3', '#d9d2e9', '#ead1dc'
-  ];
 
   return (
     <div className={`flex flex-col gap-6 p-4 bg-zinc-900 overflow-y-auto ${className}`}>
@@ -62,6 +73,22 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             </button>
           ))}
         </div>
+        {tool === 'gradient' && (
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-zinc-800/60 text-[11px] text-zinc-400">
+            <span className="w-6 h-6 rounded border border-zinc-600" style={{ backgroundColor: brushColor }} title="Start: the brush colour" />
+            <ArrowRight size={13} />
+            <span className="w-6 h-6 rounded border border-zinc-600" style={{ backgroundColor: brushColor2 }} title="End colour" />
+            <button onClick={() => setBrushColor2(brushColor)} className="px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-200">Set end</button>
+            <button
+              onClick={() => { const a = brushColor; setBrushColor(brushColor2); setBrushColor2(a); }}
+              className="px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-200"
+              aria-label="Swap gradient colours"
+            >
+              <ArrowLeftRight size={13} />
+            </button>
+          </div>
+        )}
+        {tool === 'gradient' && <p className="-mt-2 text-[10px] text-zinc-500 px-1">Drag across an area of one colour. "Set end" uses the current brush colour as the end.</p>}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMirror(!mirror)}
@@ -91,25 +118,47 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
         </div>
       </div>
 
-      <div className="space-y-4">
-        <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Quick Palette</h3>
-        <div className="grid grid-cols-10 lg:grid-cols-8 gap-1.5">
-          {palette.map((c) => (
+      <div className="space-y-2">
+        <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Paint on</h3>
+        <div className="flex p-0.5 rounded-lg bg-zinc-800" role="radiogroup" aria-label="Paint on layer">
+          {([['both', 'Both layers'], ['inner', 'Inner'], ['outer', 'Outer']] as [LayerTarget, string][]).map(([id, text]) => (
             <button
-              key={c}
-              onClick={() => {
-                setBrushColor(c);
-                // We use any cast here to avoid complex color object construction for quick palette
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                setColor({ ...color, hex: c } as any);
-              }}
-              className={`w-full aspect-square rounded-sm border border-zinc-800 hover:scale-110 transition-transform ${brushColor.toLowerCase() === c ? 'ring-2 ring-blue-400' : ''}`}
-              style={{ backgroundColor: c }}
-              title={c}
-            />
+              key={id}
+              role="radio"
+              aria-checked={layer === id}
+              onClick={() => setLayer(id)}
+              title={id === 'inner' ? 'Only the body itself (the outer layer is hidden in 3D)' : id === 'outer' ? 'Only the outer layer (hat, jacket, sleeves, pants)' : undefined}
+              className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-colors ${layer === id ? 'bg-zinc-600 text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+            >
+              {text}
+            </button>
           ))}
         </div>
+        <div className="flex items-center gap-1" role="group" aria-label="Protect body parts">
+          <Shield size={13} className="text-zinc-500 shrink-0 mx-1" />
+          {BODY_PARTS.map((part) => {
+            const on = protectedParts.includes(part);
+            return (
+              <button
+                key={part}
+                onClick={() => toggleProtected(part)}
+                aria-pressed={on}
+                title={on ? `The ${part} can't be painted` : `Protect the ${part} from the brush`}
+                className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold capitalize border transition-colors ${
+                  on ? 'bg-amber-500 border-amber-400 text-zinc-950' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {part}
+              </button>
+            );
+          })}
+        </div>
+        {(layer !== 'both' || protectedParts.length > 0) && (
+          <p className="text-[10px] text-zinc-500 px-1">Darkened pixels can't be painted.</p>
+        )}
       </div>
+
+      <PalettePanel />
 
       <div className="space-y-4">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">History & View</h3>
@@ -140,6 +189,8 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
         </div>
       </div>
 
+      <RecolorPanel />
+
       <div className="space-y-4 mt-auto">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Actions</h3>
         <div className="flex flex-col gap-2">
@@ -148,9 +199,23 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             <span className="text-xs font-bold">Import Skin</span>
             <input type="file" className="hidden" accept="image/png" onChange={handleUpload} />
           </label>
+          {checkOpen ? <SkinCheck /> : (
+            <button onClick={() => setCheckOpen(true)} className="flex items-center justify-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-300 transition-colors">
+              <ShieldCheck size={15} />
+              <span className="text-xs font-bold">Check for problems</span>
+            </button>
+          )}
           <button onClick={handleDownload} className="flex items-center justify-center gap-2 px-3 py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-white font-bold transition-all shadow-lg shadow-indigo-900/20">
             <Download size={16} />
             <span className="text-xs">Export Skin (PNG)</span>
+          </button>
+          <button
+            onClick={handleBedrock}
+            title="A skin pack for Minecraft Bedrock on Windows, phones and tablets: open the file and Minecraft imports it"
+            className="flex items-center justify-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-300 transition-colors"
+          >
+            <Package size={15} />
+            <span className="text-xs font-bold">Export for Bedrock (.mcpack)</span>
           </button>
         </div>
       </div>

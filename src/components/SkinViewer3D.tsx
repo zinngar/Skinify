@@ -25,7 +25,7 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, tool, brushColor, mirror, saveHistory, setBrushColor,
+    canvasRef: skinCanvasRef, tool, brushColor, mirror, saveHistory, setBrushColor, layer, paintMask,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
@@ -89,6 +89,14 @@ const SkinViewer3D: React.FC = () => {
     if (viewer.animation) viewer.animation.paused = painting;
   }, [painting, spinning, pose]);
 
+  // Painting the inner layer only: hide the outer layer so the body underneath shows (and can be hit)
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const skin = viewer.playerObject.skin;
+    for (const p of [skin.head, skin.body, skin.rightArm, skin.leftArm, skin.rightLeg, skin.leftLeg]) p.outerLayer.visible = layer !== 'inner';
+  }, [layer]);
+
   /** The skin pixel under the pointer: the outer layer where it is painted, else the base layer. */
   const pixelAt = (clientX: number, clientY: number): Point | null => {
     const viewer = viewerRef.current, canvas = canvasRef.current, ctx = skinCanvasRef.current?.getContext('2d', { willReadFrequently: true });
@@ -111,7 +119,9 @@ const SkinViewer3D: React.FC = () => {
       const x = clamp(Math.floor(hit.uv.x * 64), Math.min(...us), Math.max(...us));
       const y = clamp(Math.floor((1 - hit.uv.y) * 64), Math.min(...vs), Math.max(...vs));
       const outer = parts.some((p) => within(hit.object, p.outerLayer));
-      if (outer && !alpha[(y * 64 + x) * 4 + 3]) continue; // see-through outer pixel: paint what is behind it
+      if (layer === 'outer') {
+        if (!outer) continue; // painting the outer layer only: see-through pixels can be painted too
+      } else if (outer && !alpha[(y * 64 + x) * 4 + 3]) continue; // see-through outer pixel: paint what is behind it
       return { x, y };
     }
     return null;
@@ -131,8 +141,8 @@ const SkinViewer3D: React.FC = () => {
     // join nearby hits so quick strokes have no gaps (far apart means another face: just a dot)
     const near = s.last && Math.abs(s.last.x - p.x) <= 3 && Math.abs(s.last.y - p.y) <= 3;
     const points = near ? linePoints(s.last!, p) : [p];
-    const mode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
-    paintPoints(ctx, points, { mode, color: brushColor, mirror, model: armModel, touched: s.touched });
+    const mode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' || tool === 'noise' ? tool : 'brush';
+    paintPoints(ctx, points, { mode, color: brushColor, mirror, model: armModel, touched: s.touched, mask: paintMask });
     s.last = p;
     s.changed = true;
     viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
