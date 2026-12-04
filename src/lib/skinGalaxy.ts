@@ -25,11 +25,18 @@ export const GALAXY_VARIANTS: Record<GalaxyKind, Record<string, number>> = {
   spaceKnight: { light: 60, dark: 40 },
   trooper: { white: 30, black: 20, red: 15, sand: 15, forest: 10, grey: 10 },
   bountyHunter: { hunter: 1 },
-  clanWarrior: { tvisor: 22, slits: 10, lenses: 10, crest: 10, chevron: 10, horned: 8, skull: 8, respirator: 8, fins: 8, cyclops: 8, hooded: 8 },
+  clanWarrior: {}, // every helmet with every armour, filled in below
   starPilot: { pilot: 1 },
   scavenger: { scavenger: 1 },
   smuggler: { smuggler: 1 },
 };
+
+/** Clan warrior variants are "helmet.armour", so the outfit re-roll mixes both. */
+const CLAN_HELMS: Record<string, number> = { tvisor: 22, slits: 10, lenses: 10, crest: 10, chevron: 10, horned: 8, skull: 8, respirator: 8, fins: 8, cyclops: 8, hooded: 8 };
+const CLAN_ARMOURS: Record<string, number> = { plate: 25, heavy: 15, scout: 15, scale: 15, commander: 15, segmented: 15 };
+for (const [h, a] of Object.entries(CLAN_HELMS)) {
+  for (const [r, b] of Object.entries(CLAN_ARMOURS)) GALAXY_VARIANTS.clanWarrior[`${h}.${r}`] = a * b;
+}
 
 // ---------------------------------------------------------------------------
 // Colors
@@ -291,6 +298,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
     }
 
     case 'clanWarrior': {
+      const [helm, armour = 'plate'] = c.variant.split('.');
       const trim = accent;
       const visor = glow;
       // polished plates with a highlight edge on the top rows
@@ -307,7 +315,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
         opening = false;
         if (p.face === 'front') {
           const m = mx(p.x);
-          switch (c.variant) {
+          switch (helm) {
             case 'tvisor':
               if (p.y === 3 && m >= 1) return hole(flat(visor)); // brow bar of the T
               if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return hole(flat(visor)); // the stem
@@ -371,15 +379,15 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       };
       paint(B.head, (p) => helmet(B.head, p));
       paint(O.hat, (p) => {
-        if (c.variant === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
-        if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3 && c.variant !== 'hooded') return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
-        if (c.variant === 'horned' && (p.face === 'right' || p.face === 'left')) {
+        if (helm === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
+        if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3 && helm !== 'hooded') return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
+        if (helm === 'horned' && (p.face === 'right' || p.face === 'left')) {
           // curved horns sweeping up and back
           const horn = (p.y === 0 && p.fd === 5) || (p.y === 1 && p.fd >= 4 && p.fd <= 5) || (p.y === 2 && p.fd >= 3 && p.fd <= 4) || (p.y === 3 && p.fd >= 2 && p.fd <= 4);
           if (horn) return metal(p.y <= 1 ? hex('#ece4d0') : p.y === 2 ? hex('#d4c8aa') : scale(main, 0.7));
         }
-        if (c.variant === 'fins' && (p.face === 'right' || p.face === 'left') && p.y <= 2 && p.fd >= 4 - p.y && p.fd >= 3) return metal(trim); // swept-back fins
-        if (c.variant === 'hooded' && p.face !== 'bottom') {
+        if (helm === 'fins' && (p.face === 'right' || p.face === 'left') && p.y <= 2 && p.fd >= 4 - p.y && p.fd >= 3) return metal(trim); // swept-back fins
+        if (helm === 'hooded' && p.face !== 'bottom') {
           // a cloth hood over the helmet
           if (p.face === 'front') return p.y <= 1 || p.x === 0 || p.x === 7 ? cloth(scale(alt, 1.5)) : null;
           return cloth(p.face === 'top' ? scale(alt, 1.6) : scale(alt, 1.45));
@@ -391,7 +399,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       paint(B.body, (p) => {
         if (p.face === 'front') {
           if (p.y >= 1 && p.y <= 4 && (p.x <= 2 || p.x >= 5) && p.x >= 1 && p.x <= 6) return plate(B.body, p); // chest plates
-          if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5) return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
+          if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5 && armour !== 'scout') return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
           if (p.y === 8) return p.x === 1 || p.x === 6 ? cloth(scale(LEATHER, 1.2)) : cloth(LEATHER); // belt and pouches
           if (p.y === 0 && p.x >= 2 && p.x <= 5) return metal(trim); // collar
         }
@@ -401,7 +409,7 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
             if (p.x === 3 || p.x === 4) return metal(p.y === 1 ? trim : scale(main, 0.7));
             return plate(B.body, p, p.y === 7 ? scale(main, 0.6) : main);
           }
-          if (!c.flag && p.y >= 1 && p.y <= 5 && p.x >= 1 && p.x <= 6) return plate(B.body, p); // back plate
+          if (!c.flag && armour !== 'scout' && p.y >= 1 && p.y <= 5 && p.x >= 1 && p.x <= 6) return plate(B.body, p); // back plate
         }
         if (isSide(p) && p.y === 8) return cloth(LEATHER);
         return suit(B.body, p);
@@ -409,15 +417,107 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       for (const a of arms) paint(a, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return cloth(scale(alt, 0.75)); // gloves
         if (p.face === 'top' || p.y <= 2) return plate(a, p, p.y === 2 && isSide(p) ? trim : main); // pauldrons
-        if (p.y >= 6) return plate(a, p, p.y === 6 && isSide(p) ? trim : main); // vambraces
+        if (p.y >= 6 && (armour !== 'scout' || p.y >= 7)) return plate(a, p, p.y === 6 && isSide(p) ? trim : main); // vambraces
         return suit(a, p);
       });
       for (const l of legs) paint(l, (p) => {
         if (p.face === 'bottom' || p.y >= 10) return cloth(p.y === 10 && isSide(p) ? scale(BOOT, 1.6) : BOOT);
-        if (p.face === 'front' && p.y >= 1 && p.y <= 3) return plate(l, p); // thigh plates
+        if (p.face === 'front' && p.y >= 1 && p.y <= 3 && armour !== 'scout') return plate(l, p); // thigh plates
         if (p.face === 'front' && p.y >= 6 && p.y <= 9) return plate(l, p, p.y === 6 ? trim : main); // shin guards
         return suit(l, p);
       });
+      // The armour's raised plates on the outer layer, in one of several styles.
+      const scales = (b: Box, p: Px): Paint => {
+        // rows of two-pixel scales, each row offset by one: a light top edge and a shaded rim
+        const [x, y] = at(b, p);
+        const u = (x + (Math.floor(y / 2) % 2)) % 2;
+        return metal(y % 2 ? scale(main, u ? 0.72 : 0.84) : scale(main, u ? 0.96 : 1.1));
+      };
+      const bands = (b: Box, p: Px): Paint => (p.y % 2 ? metal(scale(main, 0.68)) : plate(b, p));
+      paint(O.jacket, (p) => {
+        if (p.face === 'bottom') return null;
+        const { x, y } = p;
+        if (p.face === 'back' && c.flag) return y >= 1 && y <= 7 && x >= 1 && x <= 6 ? (x === 3 || x === 4 ? metal(y === 1 ? trim : scale(main, 0.7)) : plate(O.jacket, p, y === 7 ? scale(main, 0.6) : main)) : null; // jetpack
+        const front = p.face === 'front';
+        switch (armour) {
+          case 'plate':
+            if (front && y >= 1 && y <= 4 && x >= 1 && x <= 6 && (x <= 2 || x >= 5)) return plate(O.jacket, p);
+            if (front && y >= 5 && y <= 7 && x >= 2 && x <= 5) return plate(O.jacket, p, y === 5 ? trim : main);
+            if (front && y === 0 && x >= 2 && x <= 5) return metal(trim);
+            if (p.face === 'back' && y >= 1 && y <= 5 && x >= 1 && x <= 6) return plate(O.jacket, p);
+            return null;
+          case 'heavy':
+            if (y > 7) return null;
+            if (front && y === 0 && x >= 2 && x <= 5) return metal(trim); // raised collar
+            if (front && (x === 3 || x === 4) && y >= 1 && y <= 6) return metal(scale(main, 0.82)); // centre seam
+            return plate(O.jacket, p, y === 7 ? trim : main);
+          case 'scout':
+            if (front && x === y - 1 && y >= 1) return cloth(LEATHER); // bandolier
+            if (p.face === 'back' && x === 8 - y && y >= 1) return cloth(LEATHER);
+            if (front && y >= 1 && y <= 4 && x >= 2 && x <= 5) return plate(O.jacket, p);
+            return null;
+          case 'scale':
+            if (front && y === 0 && x >= 2 && x <= 5) return metal(trim);
+            return y <= 7 ? scales(O.jacket, p) : null;
+          case 'commander':
+            if (front && (x === 7 - y || x === 8 - y) && y <= 7) return cloth(scale(trim, 0.92)); // sash
+            if (front && y <= 6 && x >= 1 && x <= 6) return plate(O.jacket, p, y === 0 ? trim : main);
+            if (p.face === 'back' && y >= 1 && y <= 5 && x >= 1 && x <= 6) return plate(O.jacket, p);
+            return null;
+          case 'segmented':
+            if (front && y === 0 && x >= 2 && x <= 5) return metal(trim);
+            return y <= 7 ? bands(O.jacket, p) : null;
+        }
+        return null;
+      }, false);
+      for (const s of [O.rightSleeve, O.leftSleeve]) paint(s, (p) => {
+        if (p.face === 'bottom') return null;
+        const { y } = p;
+        const top = p.face === 'top';
+        const rim = (row: number) => (y === row && isSide(p) ? trim : main);
+        switch (armour) {
+          case 'plate':
+            if (top || y <= 2) return plate(s, p, rim(2)); // pauldron
+            return y >= 6 && y <= 9 ? plate(s, p, rim(6)) : null; // vambrace
+          case 'heavy':
+            if (top || y <= 4) return plate(s, p, rim(4)); // big pauldron
+            return y >= 7 ? plate(s, p, rim(7)) : null; // gauntlet
+          case 'scout':
+            if (s === O.leftSleeve && (top || y <= 2)) return plate(s, p, rim(2)); // one pauldron
+            if (y >= 7 && y <= 9) return y === 8 ? metal(trim) : cloth(LEATHER); // bracer
+            return null;
+          case 'scale':
+            return top ? plate(s, p) : y <= 5 ? scales(s, p) : null;
+          case 'commander':
+            if (top || y <= 3) return plate(s, p, rim(3));
+            return y >= 6 && y <= 9 ? plate(s, p) : null;
+          case 'segmented':
+            return top ? plate(s, p) : y <= 7 ? bands(s, p) : null;
+        }
+        return null;
+      }, false);
+      for (const l of [O.rightPants, O.leftPants]) paint(l, (p) => {
+        if (p.face === 'bottom' || p.face === 'top') return null;
+        const { y } = p;
+        const front = p.face === 'front';
+        switch (armour) {
+          case 'plate':
+            if (front && y >= 1 && y <= 3) return plate(l, p); // thigh plate
+            return front && y >= 6 && y <= 9 ? plate(l, p, y === 6 ? trim : main) : null; // shin guard
+          case 'heavy':
+            if ((front || isSide(p)) && y <= 3) return plate(l, p, y === 3 ? trim : main); // tassets
+            return (front || isSide(p)) && y >= 5 && y <= 9 ? plate(l, p, y === 5 ? trim : main) : null; // greaves
+          case 'scout':
+            return front && y >= 5 && y <= 6 ? plate(l, p) : null; // knee pads
+          case 'scale':
+            return y <= 3 ? scales(l, p) : null; // scale skirt
+          case 'commander':
+            return y <= 6 ? cloth(y === 6 ? trim : mix(alt, trim, 0.3)) : null; // cloth kama with a trimmed hem
+          case 'segmented':
+            return front && ((y >= 1 && y <= 4) || (y >= 6 && y <= 9)) ? bands(l, p) : null;
+        }
+        return null;
+      }, false);
       if (c.flag2 && !c.flag) {
         // a short cape off one shoulder
         paint(O.jacket, (p) => (p.face === 'back' && p.x <= 4 ? cloth(p.x === 4 ? scale(trim, 0.8) : scale(trim, 0.9)) : p.face === 'top' && p.x <= 4 && p.y >= 2 ? cloth(trim) : null), false);
