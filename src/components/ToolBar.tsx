@@ -3,6 +3,7 @@ import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
 import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield } from 'lucide-react';
+import RecolorPanel from './RecolorPanel';
 import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
 import { ColorPicker, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
@@ -181,6 +182,8 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             <ColorPicker color={color} onChange={handleColorChange} hideInput={['rgb', 'hsv']} />
         </div>
       </div>
+
+      <RecolorPanel />
 
       <div className="space-y-4 mt-auto">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Actions</h3>
