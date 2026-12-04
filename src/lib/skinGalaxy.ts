@@ -1,0 +1,366 @@
+/**
+ * Space saga: original archetypes of a galaxy-spanning adventure (no specific characters):
+ * robed laser knights, armored troopers, bounty hunters, starfighter pilots, desert scavengers
+ * and smugglers. Painted over a normal human skin like the other costumes (see skinPop.ts).
+ */
+import {
+  BASE_BOXES as B, OVERLAY_BOXES as O, NEAR_BLACK, WHITE,
+  colorDistance, hash, hex, mix, pick, scale,
+  type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
+} from './skinCore.ts';
+import { BOOT, H, LEATHER, at, cloth, flat, isSide, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
+import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
+
+export type GalaxyKind = 'spaceKnight' | 'trooper' | 'bountyHunter' | 'starPilot' | 'scavenger' | 'smuggler';
+
+export const GALAXY_KINDS: GalaxyKind[] = ['spaceKnight', 'trooper', 'bountyHunter', 'starPilot', 'scavenger', 'smuggler'];
+export const isGalaxyKind = (k: string): k is GalaxyKind => (GALAXY_KINDS as string[]).includes(k);
+
+export const GALAXY_LABELS: Record<GalaxyKind, string> = {
+  spaceKnight: 'Laser knight', trooper: 'Armored trooper', bountyHunter: 'Bounty hunter',
+  starPilot: 'Starfighter pilot', scavenger: 'Desert scavenger', smuggler: 'Space smuggler',
+};
+
+export const GALAXY_VARIANTS: Record<GalaxyKind, Record<string, number>> = {
+  spaceKnight: { light: 60, dark: 40 },
+  trooper: { white: 30, black: 20, red: 15, sand: 15, forest: 10, grey: 10 },
+  bountyHunter: { hunter: 1 },
+  starPilot: { pilot: 1 },
+  scavenger: { scavenger: 1 },
+  smuggler: { smuggler: 1 },
+};
+
+// ---------------------------------------------------------------------------
+// Colors
+// ---------------------------------------------------------------------------
+
+const LIGHT_ROBES = H('#c8b48a', '#b49a70', '#8a6a4a', '#a08868', '#d8c8a8');
+const DARK_ROBES = H('#1d1d22', '#2a2228', '#16161c', '#2a1c1c');
+const LIGHT_BLADES = H('#40a0ff', '#40e060', '#b060ff', '#f0d040', '#40e0e0');
+const DARK_BLADES = H('#ff3030', '#ff5020', '#e02060');
+const TROOPER: Record<string, string> = { white: '#e8eaec', black: '#26282c', red: '#a8282a', sand: '#c8b48a', forest: '#5a6a44', grey: '#8a8e94' };
+const HUNTER_ARMOR = H('#5a6a4a', '#8a5a3a', '#4a5a6a', '#6a6a6a', '#7a6a3a', '#3a4a5a');
+const FLIGHT_SUITS = H('#e07020', '#3060b0', '#4a7a3a', '#7a7a80', '#b03030', '#c0a040');
+const STRIPES = H('#c8202a', '#2050c0', '#f0c020', '#1f8a3a', '#e07020', '#6a2aa8');
+const SAND_WRAPS = H('#c8b08a', '#b89c74', '#d8c8a8', '#a89070', '#c0a888');
+const SCARVES = H('#8a3a2a', '#3a5a7a', '#6a6a3a', '#7a4a6a', '#c8a040');
+const VESTS = H('#1d1d22', '#3a2a1e', '#1e2638', '#4a3a2a', '#2a3a2a');
+const SHIRTS = H('#e8e4da', '#d8d0c0', '#c8c0b0', '#e0d8c8');
+const TROUSERS = H('#2a3550', '#4a3a2a', '#2a2a30', '#3a4a5a');
+
+/** A colour from `list` that differs from `current` (so a colors re-roll always shows). */
+const other = (rng: Rng, list: RGB[], current: RGB) => {
+  const rest = list.filter((c) => colorDistance(c, current) > 20);
+  return pick(rng, rest.length ? rest : list);
+};
+
+export function genGalaxyColors(rng: Rng, wild: boolean, c: CostumeSpec) {
+  switch (c.kind as GalaxyKind) {
+    case 'spaceKnight': {
+      const dark = c.variant === 'dark';
+      c.main = other(rng, dark ? DARK_ROBES : LIGHT_ROBES, c.main);
+      c.alt = dark ? scale(c.main, 1.5) : mix(c.main, WHITE, 0.45); // tunic
+      c.accent = dark ? hex('#141418') : pick(rng, H('#5a3a22', '#4a3020', '#6a4a2a')); // belt
+      c.glow = wild ? randomHue(rng, 100, 60) : other(rng, dark ? DARK_BLADES : LIGHT_BLADES, c.glow);
+      break;
+    }
+    case 'trooper': {
+      const base = hex(TROOPER[c.variant] ?? TROOPER.white);
+      // colors re-roll: the armor gets a different shade, the lights another colour
+      const shades = [base, scale(base, 0.88), mix(base, WHITE, 0.2), mix(base, hex('#c8a060'), 0.15)];
+      c.main = other(rng, shades, c.main);
+      c.alt = c.variant === 'black' ? hex('#121214') : hex('#1d1d22');
+      c.accent = c.variant === 'black' || c.variant === 'red' ? hex('#0e0e10') : hex('#26282c');
+      c.glow = other(rng, H('#40a0ff', '#ff4040', '#40e060', '#f0c020'), c.glow);
+      break;
+    }
+    case 'bountyHunter':
+      c.main = wild ? randomHue(rng, 35, 40) : other(rng, HUNTER_ARMOR, c.main);
+      c.alt = pick(rng, H('#5a5048', '#4a4440', '#6a5a48', '#3a3a3e'));
+      c.accent = pick(rng, H('#6a5a40', '#4a3a2a', '#7a6a50')); // poncho / straps
+      c.glow = pick(rng, H('#e03030', '#40c0f0', '#f0b020'));
+      break;
+    case 'starPilot':
+      c.main = wild ? randomHue(rng, 70, 50) : other(rng, FLIGHT_SUITS, c.main);
+      c.alt = pick(rng, H('#e8e8e4', '#d0d0cc', '#3a3a3e'));
+      c.accent = pick(rng, H('#e8e8e4', '#a8acb0', '#d8d4c8'));
+      c.glow = other(rng, STRIPES.filter((s) => colorDistance(s, c.main) > 90), c.glow);
+      break;
+    case 'scavenger':
+      c.main = other(rng, SAND_WRAPS, c.main);
+      c.alt = scale(c.main, 0.78);
+      c.accent = pick(rng, H('#6a5a40', '#5a4a3a', '#4a4a48'));
+      c.glow = wild ? randomHue(rng, 60, 45) : pick(rng, SCARVES);
+      break;
+    case 'smuggler':
+      c.main = other(rng, VESTS, c.main);
+      c.alt = pick(rng, SHIRTS);
+      c.accent = pick(rng, TROUSERS);
+      c.glow = pick(rng, H('#b02020', '#c8a040', '#2050c0'));
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Human tweaks and re-roll buttons
+// ---------------------------------------------------------------------------
+
+/** Kinds that cover the whole head (helmets), so hair and face don't show. */
+const HELMETED: GalaxyKind[] = ['trooper', 'bountyHunter'];
+
+export function adaptGalaxyHuman(rng: Rng, _wild: boolean, kind: GalaxyKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
+  if (parts.face) h.face.accessory = 'none';
+  if (HELMETED.includes(kind) || kind === 'starPilot' || kind === 'scavenger') {
+    if (parts.hair) h.hair.style = 'bald';
+    if (parts.face) h.face.facialHair = 'none';
+  }
+  if (kind === 'spaceKnight' && parts.hair) {
+    // knights favour practical hair: short, a braid-length bob, or long
+    h.hair.style = pick(rng, ['short', 'sidePart', 'long', 'bob', 'buzz']);
+  }
+}
+
+export function galaxyRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit' | 'colors')[] {
+  switch (c.kind as GalaxyKind) {
+    case 'trooper': case 'bountyHunter': return ['outfit', 'colors'];
+    case 'starPilot': case 'scavenger': return ['skin', 'face', 'outfit', 'colors'];
+    case 'spaceKnight': return c.flag2 ? ['skin', 'face', 'outfit', 'colors'] : ['skin', 'hair', 'face', 'outfit', 'colors'];
+    default: return ['skin', 'hair', 'face', 'outfit', 'colors'];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, seed: number) {
+  const { main, alt, accent, glow } = c;
+  const sd = seed & 0xffff;
+  const arms = [B.rightArm, B.leftArm];
+  const legs = [B.rightLeg, B.leftLeg];
+  const { mot } = paintKit(paint, sd);
+  const core = mix(glow, WHITE, 0.6); // the bright middle of a glowing blade or light
+
+  switch (c.kind as GalaxyKind) {
+    case 'spaceKnight': {
+      const dark = c.variant === 'dark';
+      const hilt = hex('#b8bcc0');
+      paint(B.body, (p) => {
+        if (p.face === 'front') {
+          // a crossed-over robe showing the tunic in a V
+          if (p.y <= 5 && Math.abs(p.x - 3.5) <= (5 - p.y) * 0.5 + 0.5) return p.y === 0 && (p.x === 3 || p.x === 4) ? { c: h.skin, m: 'skin' } : cloth(alt);
+          if (p.y === 8) return p.x === 3 || p.x === 4 ? metal(hex('#a8a090')) : cloth(accent); // belt
+          // the laser sword's hilt hangs from the belt
+          if (p.x === 1 && p.y >= 9 && p.y <= 11) return metal(p.y === 10 ? NEAR_BLACK : hilt);
+        }
+        if (p.y === 8 && isSide(p)) return cloth(accent);
+        if (p.face === 'back' && p.y <= 2) return cloth(scale(main, 0.82)); // the hood, down
+        return mot(B.body, p, main, 0.05);
+      });
+      for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? null : mot(a, p, main, 0.05)));
+      // wide sleeves hanging past the wrists
+      for (const o of [O.rightSleeve, O.leftSleeve]) paint(o, (p) => (isSide(p) && p.y >= 7 && p.y <= 10 ? cloth(scale(main, 0.92)) : null), false);
+      // blade drawn: it glows along the right arm, held point down
+      if (c.flag) paint(O.rightSleeve, (p) => (p.face === 'front' && p.x === 1 && p.y >= 2 ? flat(p.y === 11 ? hilt : core) : p.face === 'front' && (p.x === 0 || p.x === 2) && p.y >= 2 && p.y <= 10 ? flat(glow) : null), false);
+      const trousers = dark ? hex('#141418') : scale(alt, 0.8);
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 9 ? cloth(dark ? hex('#0e0e10') : LEATHER) : cloth(trousers)));
+      // the robe hangs over the top of the legs
+      for (const o of [O.rightPants, O.leftPants]) paint(o, (p) => (isSide(p) && p.y <= 3 ? cloth(main) : null), false);
+      if (c.flag2) {
+        // hood up
+        paint(O.hat, (p) => {
+          if (p.face === 'bottom') return null;
+          if (p.face === 'front') return p.y <= 1 || p.x === 0 || p.x === 7 ? cloth(scale(main, 0.9)) : null;
+          return cloth(p.face === 'top' ? main : scale(main, 0.9));
+        }, false);
+        if (dark) paint(B.head, (p) => (p.face === 'front' && p.y >= 2 && p.y <= 3 ? { c: scale(h.skin, 0.55), m: 'skin' } : null)); // shadow under the hood
+      }
+      break;
+    }
+
+    case 'trooper': {
+      const plate = (b: Box, p: Px): Paint => metal(p.face === 'top' ? scale(main, 1.06) : main);
+      paint(B.head, (p) => {
+        if (p.face === 'front') {
+          const m = mx(p.x);
+          if (p.y === 3 && m >= 1) return flat(alt); // visor band
+          if (p.y === 4 && m >= 1 && m <= 2) return flat(alt);
+          if (p.y === 6 && m >= 1 && m <= 3) return flat(p.x % 2 ? accent : scale(main, 0.7)); // breathing vents
+          if (p.y === 7 && (p.x === 3 || p.x === 4)) return flat(accent);
+          if (p.y === 1 && (p.x === 3 || p.x === 4)) return flat(glow); // a small light
+        }
+        if ((p.face === 'right' || p.face === 'left') && p.y >= 3 && p.y <= 5 && p.fd >= 3 && p.fd <= 5) return metal(scale(main, p.y === 4 ? 0.7 : 0.82)); // ear discs
+        if (p.face === 'back' && p.y === 6) return metal(scale(main, 0.8));
+        return plate(B.head, p);
+      });
+      paint(B.body, (p) => {
+        if (p.face === 'front') {
+          if (p.y <= 5) return p.x === 3 || p.x === 4 ? metal(scale(main, 0.88)) : plate(B.body, p); // chest plates
+          if (p.y === 6 || p.y === 7) return flat(p.x % 2 ? alt : accent); // ribbed undersuit
+          if (p.y === 8) return p.x === 2 || p.x === 5 ? flat(glow) : metal(scale(main, 0.92)); // belt with lights
+          return plate(B.body, p);
+        }
+        if (p.face === 'back' && p.y >= 1 && p.y <= 6 && p.x >= 1 && p.x <= 6) return metal(scale(main, p.y === 1 ? 0.95 : 0.82)); // backpack
+        if (isSide(p) && (p.y === 6 || p.y === 7)) return flat(alt);
+        return plate(B.body, p);
+      });
+      for (const a of arms) paint(a, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return flat(alt); // gloves
+        if (p.face === 'top' || p.y <= 3) return plate(a, p); // shoulder plates
+        if (p.y <= 5) return flat(alt);
+        return plate(a, p); // forearm plates
+      });
+      for (const l of legs) paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return metal(scale(main, 0.8)); // boots
+        if (p.y === 5) return flat(alt); // knees
+        return plate(l, p);
+      });
+      break;
+    }
+
+    case 'bountyHunter': {
+      // battered armor: scuffs and scratches on the plates
+      const worn = (b: Box, p: Px): Paint => {
+        const [x, y] = at(b, p);
+        const r = hash(x, y, sd);
+        return metal(r < 0.12 ? scale(main, 0.7) : r < 0.2 ? mix(main, hex('#c8c0b0'), 0.35) : main);
+      };
+      const suit = (b: Box, p: Px) => mot(b, p, alt, 0.06);
+      paint(B.head, (p) => {
+        if (p.face === 'front') {
+          if (p.y === 3 && p.x >= 1 && p.x <= 6) return flat(NEAR_BLACK); // narrow visor slit
+          if (p.y === 3 && (p.x === 0 || p.x === 7)) return flat(scale(main, 0.6));
+          if (p.y >= 5 && p.y <= 6 && (p.x === 1 || p.x === 6)) return metal(scale(main, 0.75)); // cheek plates
+        }
+        if (p.face === 'right' && p.y >= 2 && p.y <= 4 && p.fd >= 3 && p.fd <= 4) return flat(glow); // sensor light
+        return worn(B.head, p);
+      });
+      // a rangefinder sticking up on one side
+      paint(O.hat, (p) => (p.face === 'right' && p.fd === 4 && p.y <= 3 ? metal(p.y === 3 ? glow : scale(main, 0.8)) : null), false);
+      paint(B.body, (p) => {
+        if (p.face === 'front') {
+          if (p.y >= 1 && p.y <= 4 && p.x >= 1 && p.x <= 6) return worn(B.body, p); // chest plate
+          if (Math.abs(p.x - (p.y * 0.6 - 0.5)) < 0.7 && p.y <= 9) return cloth(LEATHER); // bandolier
+          if (p.y === 8) return cloth(LEATHER);
+        }
+        if (p.face === 'back' && p.y >= 1 && p.y <= 8) {
+          // jetpack: two tanks with nozzles
+          if (p.x === 0 || p.x === 7) return suit(B.body, p);
+          if (p.x === 3 || p.x === 4) return metal(scale(main, 0.6));
+          return p.y === 1 ? flat(glow) : worn(B.body, p);
+        }
+        if (isSide(p) && p.y === 8) return cloth(LEATHER);
+        return suit(B.body, p);
+      });
+      for (const a of arms) paint(a, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return cloth(scale(alt, 0.6));
+        if (p.face === 'top' || p.y <= 2) return worn(a, p); // shoulder pads
+        if (p.y >= 6) return worn(a, p); // gauntlets
+        return suit(a, p);
+      });
+      for (const l of legs) paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 9) return cloth(p.y === 9 ? scale(BOOT, 1.6) : BOOT);
+        if (p.y >= 4 && p.y <= 5) return worn(l, p); // knee pads
+        return suit(l, p);
+      });
+      if (c.flag) {
+        // a weathered poncho over the shoulders
+        paint(O.jacket, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 5 ? mot(O.jacket, p, accent, 0.08) : null), false);
+      }
+      break;
+    }
+
+    case 'starPilot': {
+      const stripe = (p: Px) => (c.pattern === 0 ? p.x === 3 || p.x === 4 : c.pattern === 1 ? p.x === 1 || p.x === 6 : p.x === 2 || p.x === 5);
+      // helmet with the visor pushed up
+      paint(O.hat, (p) => {
+        if (p.face === 'bottom') return null;
+        if (p.face === 'top') return metal(stripe(p) ? glow : accent);
+        if (p.face === 'front') return p.y <= 1 ? metal(p.y === 1 ? NEAR_BLACK : accent) : null;
+        if (p.face === 'back') return p.y <= 6 ? metal(p.y <= 1 && stripe(p) ? glow : accent) : null;
+        return p.y <= 6 && p.fd >= 2 ? metal(p.y === 4 && p.fd >= 4 && p.fd <= 5 ? glow : accent) : p.y <= 1 ? metal(accent) : null;
+      }, false);
+      paint(B.body, (p) => {
+        if (p.face === 'front') {
+          if ((p.x === 1 || p.x === 6) && p.y <= 8) return cloth(alt); // harness straps
+          if (p.y >= 3 && p.y <= 4 && p.x >= 3 && p.x <= 4) return flat(p.y === 3 ? glow : scale(alt, 0.7)); // chest box
+          if (p.y === 0 && (p.x === 3 || p.x === 4)) return cloth(scale(main, 0.8)); // zip
+        }
+        if (p.y === 8 && isSide(p)) return cloth(alt);
+        return mot(B.body, p, main, 0.05);
+      });
+      for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(NEAR_BLACK) : mot(a, p, main, 0.05)));
+      for (const l of legs) paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return cloth(NEAR_BLACK);
+        if (p.face === 'front' && p.y >= 2 && p.y <= 4 && p.x >= 1 && p.x <= 2) return cloth(scale(main, 0.82)); // leg pockets
+        return mot(l, p, main, 0.05);
+      });
+      break;
+    }
+
+    case 'scavenger': {
+      const wrap = (b: Box, p: Px): Paint => {
+        const [x, y] = at(b, p);
+        return cloth((x + y) % 4 === 0 ? alt : hash(x, y, sd) < 0.15 ? scale(main, 0.92) : main);
+      };
+      paint(O.hat, (p) => {
+        if (p.face === 'bottom') return null;
+        if (p.face === 'top' || p.y <= 2) return wrap(O.hat, p); // head wrap
+        if (p.face === 'front') {
+          const m = mx(p.x);
+          if (c.flag) {
+            // goggles down over the eyes
+            if (p.y === 4 && (m === 1 || m === 2)) return flat(mix(hex('#e0a040'), NEAR_BLACK, 0.3));
+            if ((p.y === 3 || p.y === 5) && m >= 1 && m <= 2) return metal(accent);
+            if (p.y === 4 && (m === 0 || m === 3)) return metal(accent);
+          }
+          if (p.y >= 5) return cloth(p.y === 5 ? scale(glow, 0.85) : glow); // scarf over the mouth
+          return null;
+        }
+        if (p.face === 'back') return p.y <= 7 ? wrap(O.hat, p) : null;
+        return p.y >= 5 ? cloth(glow) : p.fd >= 2 ? wrap(O.hat, p) : null;
+      }, false);
+      if (!c.flag) {
+        // goggles pushed up on the forehead
+        paint(O.hat, (p) => (p.face === 'front' && p.y === 2 && p.x >= 1 && p.x <= 6 ? (p.x === 3 || p.x === 4 ? metal(accent) : flat(mix(hex('#e0a040'), NEAR_BLACK, 0.3))) : null), false);
+      }
+      paint(B.body, (p) => {
+        if (p.y === 8 && isSide(p)) return p.face === 'front' && (p.x === 3 || p.x === 4) ? metal(accent) : cloth(LEATHER);
+        if (p.face === 'front' && p.y >= 9 && p.y <= 10 && p.x >= 5 && p.x <= 6) return cloth(scale(LEATHER, 1.2)); // pouch
+        return wrap(B.body, p);
+      });
+      for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(alt) : p.y % 3 === 0 ? cloth(alt) : wrap(a, p)));
+      for (const l of legs) paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return cloth(scale(LEATHER, 0.8));
+        if (p.y >= 6) return cloth((p.x + p.y) % 2 ? alt : scale(main, 0.95)); // shin wraps
+        return cloth(scale(main, 0.88));
+      });
+      break;
+    }
+
+    case 'smuggler': {
+      paint(B.body, (p) => {
+        if (p.y >= 9) return null; // trousers below
+        if (p.face === 'front') {
+          if (p.x >= 2 && p.x <= 5) {
+            if (p.y <= 1 && (p.x === 3 || p.x === 4)) return { c: h.skin, m: 'skin' }; // open collar
+            return p.y === 8 ? (p.x === 3 || p.x === 4 ? metal(hex('#c8b070')) : cloth(LEATHER)) : cloth(alt);
+          }
+          return p.y === 8 ? cloth(LEATHER) : cloth(main); // open vest
+        }
+        if (p.y === 8 && isSide(p)) return cloth(LEATHER);
+        return cloth(main);
+      });
+      for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? null : p.y === 9 && isSide(p) ? cloth(scale(alt, 0.88)) : cloth(alt)));
+      legs.forEach((l, i) => paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 9) return cloth(p.y === 9 ? scale(BOOT, 1.6) : BOOT);
+        const outer = i === 0 ? 'right' : 'left';
+        if (p.face === outer && p.x === 1) return cloth(glow); // stripe down the outside
+        if (i === 0 && p.face === outer && p.y >= 1 && p.y <= 5 && p.x >= 2) return p.y === 1 ? cloth(NEAR_BLACK) : cloth(LEATHER); // holster
+        if (i === 0 && p.face === 'front' && p.x === 0 && p.y >= 1 && p.y <= 4) return cloth(LEATHER);
+        return cloth(c.accent);
+      }));
+      break;
+    }
+  }
+}
