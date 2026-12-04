@@ -70,6 +70,9 @@ interface SkinContextType {
   recent: SavedSkin[];
   favorites: SavedSkin[];
   isFavorite: boolean;
+  /** The cape shown on the 3D preview (a 64 × 32 PNG data URL), or null for none. */
+  cape: string | null;
+  setCape: (cape: string | null) => void;
   toggleFavorite: () => void;
   removeFavorite: (id: string) => void;
   renameFavorite: (id: string, name: string) => void;
@@ -259,6 +262,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (data) setRecent((r) => addTo(r, { id: newId(), data, model: armModelRef.current, kind }, RECENT_MAX));
   }, []);
   const isFavorite = favorites.some((f) => f.data === skinData);
+  const [cape, setCape] = useState<string | null>(null);
   const toggleFavorite = useCallback(() => {
     const data = canvasRef.current?.toDataURL();
     if (!data) return;
@@ -425,7 +429,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
+      recent, favorites, isFavorite, cape, setCape, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
