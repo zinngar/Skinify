@@ -104,7 +104,7 @@ const SkinViewer3D: React.FC = () => {
         <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">3D Preview</span>
       </div>
 
-      <div className="flex flex-wrap justify-center gap-1 p-1.5 border-t border-zinc-800" role="radiogroup" aria-label="Pose">
+      <div className="flex lg:flex-wrap lg:justify-center gap-1 p-1.5 overflow-x-auto border-t border-zinc-800" role="radiogroup" aria-label="Pose">
         {POSES.map((p) => (
           <button
             key={p.id}

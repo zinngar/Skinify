@@ -4,6 +4,7 @@ import { useSkin } from '../context/SkinContext';
 import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, seasonName, type GenderChoice, type RerollPart, type Theme } from '../lib/randomSkin';
 import { themeLabel as label } from '../lib/themeLabels';
 import MixMatch from './MixMatch';
+import AddOns from './AddOns';
 
 
 const CATEGORIES: { id: string; label: string; group: Theme; kinds: Theme[] }[] = [
@@ -21,7 +22,7 @@ const buttonText = (t: Theme) => {
   if (t === 'any') return 'Surprise me';
   if (t === 'mob') return 'Random mob';
   if (t.startsWith('mob:')) return t === 'mob:villagers' ? 'Random villager or golem' : t === 'mob:bosses' ? 'Random boss' : `Random ${label(t).toLowerCase()} mob`;
-  if (['spooky', 'storybook', 'circus', 'outdoors'].includes(t)) return `Random ${t} skin`;
+  if (['spooky', 'storybook', 'circus', 'outdoors', 'funny'].includes(t)) return `Random ${t} skin`;
   return `Random ${label(t).replace('Any ', '').toLowerCase()}`;
 };
 
@@ -80,8 +81,8 @@ const SkinRandomizer: React.FC = () => {
     </div>
   );
   const modeSwitch = (
-    <div className="grid grid-cols-2 p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Randomizer mode">
-      {([['whole', 'Whole skin'], ['mix', 'Mix & match']] as const).map(([m, text]) => (
+    <div className="grid grid-cols-3 p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Randomizer mode">
+      {([['whole', 'Whole skin'], ['mix', 'Mix & match'], ['addons', 'Add-ons']] as const).map(([m, text]) => (
         <button
           key={m}
           role="radio"
@@ -97,6 +98,14 @@ const SkinRandomizer: React.FC = () => {
     </div>
   );
 
+  if (randomMode === 'addons') {
+    return (
+      <div className="flex flex-col gap-3">
+        {modeSwitch}
+        <AddOns />
+      </div>
+    );
+  }
   if (randomMode === 'mix') {
     return (
       <div className="flex flex-col gap-3">

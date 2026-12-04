@@ -734,6 +734,24 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
     paintBox(OVERLAY_BOXES.leftPants, skirt, false);
   }
 
+  // ----- Overlay: a hoodie's hood, down on the back (long hair falls over it instead) -----
+  if (o.top === 'hoodie' && !spec.costume && hair.style !== 'long') {
+    paintBox(OVERLAY_BOXES.jacket, ({ face: f, x, y, fd }) => {
+      if (f === 'back') {
+        // a U-shaped hood, widest at the collar, with the dark opening facing up
+        const m = x <= 3 ? x : 7 - x; // 0 = outer edge
+        const edge = [0, 0, 1, 1, 2][y];
+        if (edge === undefined || m < edge) return null;
+        const inside = y >= 1 && y <= 2 && m >= edge + 1;
+        return { c: scale(o.topColor, inside ? 0.66 : m === edge || y === 4 ? 0.86 : 0.95), m: 'cloth' };
+      }
+      // the hood's edge runs over the shoulders to the collar
+      if ((f === 'right' || f === 'left') && y === 0 && fd >= 2) return { c: scale(o.topColor, 0.95), m: 'cloth' };
+      if (f === 'top' && y <= 1 && x >= 1 && x <= 6) return { c: scale(o.topColor, 0.95), m: 'cloth' };
+      return null;
+    }, false);
+  }
+
   // ----- Overlay: beanie -----
   if (face.accessory === 'beanie') {
     const c = face.accessoryColor;
@@ -746,9 +764,44 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
     });
   }
 
-  if (spec.costume) paintCostume(paintBox, spec.costume, spec, spec.seed);
+  if (spec.costume) {
+    paintCostume(paintBox, spec.costume, spec, spec.seed);
+    if (!['bald', 'buzz', 'mohawk'].includes(hair.style)) hairUnderHat(px, skin, hair.color, spec.seed);
+  }
 
   return px;
+}
+
+/**
+ * A hat or helmet painted on the hat layer hides the top rows of the head, and short hair often
+ * ends right under it, which makes the head look shaved from the side and back. Where the hat
+ * stops on the back and the rear of the sides, let a little hair show below it (only over bare skin).
+ */
+function hairUnderHat(px: Uint8ClampedArray, skin: RGB, hairColor: RGB, seed: number) {
+  const alpha = (x: number, y: number) => px[(y * 64 + x) * 4 + 3];
+  const isSkin = (x: number, y: number) => {
+    const i = (y * 64 + x) * 4;
+    return colorDistance([px[i], px[i + 1], px[i + 2]], skin) < 45;
+  };
+  // [texture x, rows of hair to add]: back face, then the sides by distance from the front
+  const cols: [number, number][] = [];
+  for (let x = 24; x < 32; x++) cols.push([x, 2]);
+  for (let fd = 2; fd < 8; fd++) {
+    const rows = fd >= 4 ? 2 : 1;
+    cols.push([7 - fd, rows], [16 + fd, rows]);
+  }
+  for (const [x, rows] of cols) {
+    let k = 0;
+    while (k < 8 && alpha(x + 32, 8 + k)) k++;
+    if (k < 1 || k > 6) continue;
+    // hair that already shows below the hat counts towards `rows`
+    for (let r = k; r < Math.min(8, k + rows); r++) {
+      if (!isSkin(x, 8 + r)) continue;
+      const c = scale(hairColor, (r === k + rows - 1 && rows > 1 ? 0.82 : 0.95) + hash(x, r, seed & 0xffff) * 0.1);
+      const i = ((8 + r) * 64 + x) * 4;
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2];
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,7 +1099,8 @@ const generateWithLocks = (opts: RandomOptions): SkinSpec => {
  * Retries if validation or the contrast checks fail, or if a re-roll changed nothing.
  */
 export function createRandomSkin(opts: RandomOptions = {}) {
-  const before = opts.base && (opts.part !== 'all' || opts.locks?.length) ? renderSkin(opts.base) : null;
+  // a re-roll should always look different from the skin it replaces
+  const before = opts.base ? renderSkin(opts.base) : null;
   let fallback: { spec: SkinSpec; pixels: Uint8ClampedArray } | null = null;
   for (let attempt = 0; attempt < 12; attempt++) {
     const spec = generateWithLocks(opts);

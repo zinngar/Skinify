@@ -2,3 +2,4 @@
 export { createRandomSkin, kindOf, rerollsFor, themeIncludes } from './randomSkin.ts';
 export { MIX_PARTS, mixParts } from './mixSkin.ts';
 export { convertArms, detectArmModel } from './armModel.ts';
+export { applyAddon, addonColor } from './addons.ts';

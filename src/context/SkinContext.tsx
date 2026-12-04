@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useRef, useCallback, useEffect } f
 import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
+import type { AddonId } from '../lib/addons';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -60,8 +61,10 @@ interface SkinContextType {
   locks: RerollPart[];
   toggleLock: (part: RerollPart) => void;
   randomize: (part?: RerollPart) => Promise<void>;
-  randomMode: 'whole' | 'mix';
-  setRandomMode: (mode: 'whole' | 'mix') => void;
+  randomMode: RandomMode;
+  setRandomMode: (mode: RandomMode) => void;
+  /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
+  addAddon: (id: AddonId, color?: string) => Promise<void>;
   mixThemes: Record<MixPart, Theme>;
   setMixTheme: (part: MixPart, theme: Theme) => void;
   mixLocks: MixPart[];
@@ -77,6 +80,8 @@ interface SkinContextType {
   templateOpacity: number;
   setTemplateOpacity: (opacity: number) => void;
 }
+
+export type RandomMode = 'whole' | 'mix' | 'addons';
 
 const SkinContext = createContext<SkinContextType | undefined>(undefined);
 
@@ -220,7 +225,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [gender, setGender] = useState<GenderChoice>('any');
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
-  const [randomMode, setRandomMode] = useState<'whole' | 'mix'>('whole');
+  const [randomMode, setRandomMode] = useState<RandomMode>('whole');
   const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
   const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
   const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
@@ -298,6 +303,21 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks([]);
   }, [mixLocks, mixKinds, mixThemes, wildColors, gender, loadPixels, remember]);
 
+  const addAddon = useCallback(async (id: AddonId, color?: string) => {
+    const gen = await loadGenerator();
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    const rgb = color
+      ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number]
+      : gen.addonColor(id, seed);
+    const model = armModelRef.current;
+    loadPixels(gen.applyAddon(ctx.getImageData(0, 0, 64, 64).data, id, rgb, seed), model);
+    // re-rolling a part would repaint the skin and lose the add-on, so re-rolls start fresh
+    setRandomSpec(null);
+    setLocks([]);
+  }, [loadPixels]);
+
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
   }, []);
@@ -313,7 +333,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, toggleFavorite, removeFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
-      randomMode, setRandomMode, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
+      randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,
