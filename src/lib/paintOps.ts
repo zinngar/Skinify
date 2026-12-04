@@ -1,0 +1,115 @@
+/**
+ * Pixel operations shared by the 2D editor and painting on the 3D model: brush, eraser,
+ * darken/lighten, and mirror drawing (the matching pixel on the other side of the body).
+ */
+import { BASE_BOXES, OVERLAY_BOXES, FACES, box, faceRect, type Box } from './skinCore.ts';
+import type { ArmModel } from './armModel.ts';
+
+export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten';
+export type Point = { x: number; y: number };
+
+const slim = (b: Box) => box(b.u, b.v, 3, b.h, b.d);
+
+/** Each box and the box that mirrors it (left and right limbs swap; head and body mirror onto themselves). */
+const pairs = (model: ArmModel): [Box, Box][] => {
+  const arm = (b: Box) => (model === 'slim' ? slim(b) : b);
+  const B = BASE_BOXES, O = OVERLAY_BOXES;
+  return [
+    [B.head, B.head], [B.body, B.body], [B.rightLeg, B.leftLeg], [B.leftLeg, B.rightLeg],
+    [arm(B.rightArm), arm(B.leftArm)], [arm(B.leftArm), arm(B.rightArm)],
+    [O.hat, O.hat], [O.jacket, O.jacket], [O.rightPants, O.leftPants], [O.leftPants, O.rightPants],
+    [arm(O.rightSleeve), arm(O.leftSleeve)], [arm(O.leftSleeve), arm(O.rightSleeve)],
+  ];
+};
+
+const buildMirror = (model: ArmModel) => {
+  const map = new Int16Array(64 * 64).fill(-1);
+  for (const [a, b] of pairs(model)) {
+    for (const f of FACES) {
+      // the right face mirrors onto the left face; every face is flipped left-to-right
+      const g = f === 'right' ? 'left' : f === 'left' ? 'right' : f;
+      const [ax, ay, w, h] = faceRect(a, f);
+      const [bx, by] = faceRect(b, g);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) map[(ay + y) * 64 + ax + x] = (by + y) * 64 + bx + (w - 1 - x);
+    }
+  }
+  return map;
+};
+const MIRRORS: Record<ArmModel, Int16Array> = { classic: buildMirror('classic'), slim: buildMirror('slim') };
+
+/** The pixel that mirrors (x, y) across the middle of the body, or null outside the skin layout. */
+export function mirrorPoint(x: number, y: number, model: ArmModel): Point | null {
+  if (x < 0 || x >= 64 || y < 0 || y >= 64) return null;
+  const i = MIRRORS[model][y * 64 + x];
+  return i < 0 ? null : { x: i % 64, y: Math.floor(i / 64) };
+}
+
+/** Pixels on a straight line from a to b (Bresenham). */
+export function linePoints(a: Point, b: Point): Point[] {
+  const out: Point[] = [];
+  let { x, y } = a;
+  const dx = Math.abs(b.x - x), dy = -Math.abs(b.y - y);
+  const sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    out.push({ x, y });
+    if (x === b.x && y === b.y) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x += sx; }
+    if (e2 <= dx) { err += dx; y += sy; }
+  }
+  return out;
+}
+
+/** Pixels on the outline of the rectangle with corners a and b. */
+export function rectPoints(a: Point, b: Point): Point[] {
+  const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+  const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+  const out: Point[] = [];
+  for (let x = x0; x <= x1; x++) out.push({ x, y: y0 }, { x, y: y1 });
+  for (let y = y0 + 1; y < y1; y++) out.push({ x: x0, y }, { x: x1, y });
+  return out;
+}
+
+/** A square brush of `size` pixels centered on p. */
+export function brushPoints(p: Point, size: number): Point[] {
+  const off = Math.floor(size / 2);
+  const out: Point[] = [];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out.push({ x: p.x - off + x, y: p.y - off + y });
+  return out;
+}
+
+export interface PaintOptions {
+  /** brush paints, eraser clears, darken/lighten shade what is there (once per stroke). */
+  mode: 'brush' | 'eraser' | 'darken' | 'lighten';
+  color: string;
+  mirror: boolean;
+  model: ArmModel;
+  /** Pixels already shaded in this stroke, so going over them again doesn't keep darkening. */
+  touched?: Set<number>;
+}
+
+/** Apply a paint mode to the given pixels (and their mirror images) on a 64x64 canvas. */
+export function paintPoints(ctx: CanvasRenderingContext2D, points: Point[], o: PaintOptions) {
+  const all: Point[] = [];
+  for (const p of points) {
+    all.push(p);
+    if (o.mirror) { const m = mirrorPoint(p.x, p.y, o.model); if (m) all.push(m); }
+  }
+  ctx.fillStyle = o.color;
+  for (const { x, y } of all) {
+    if (x < 0 || x >= 64 || y < 0 || y >= 64) continue;
+    if (o.mode === 'brush') ctx.fillRect(x, y, 1, 1);
+    else if (o.mode === 'eraser') ctx.clearRect(x, y, 1, 1);
+    else {
+      const key = y * 64 + x;
+      if (o.touched?.has(key)) continue;
+      o.touched?.add(key);
+      const px = ctx.getImageData(x, y, 1, 1);
+      const d = px.data;
+      if (!d[3]) continue;
+      for (let i = 0; i < 3; i++) d[i] = o.mode === 'darken' ? Math.round(d[i] * 0.82) : Math.round(d[i] + (255 - d[i]) * 0.2);
+      ctx.putImageData(px, x, y);
+    }
+  }
+}

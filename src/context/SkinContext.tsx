@@ -3,6 +3,7 @@ import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
+import type { ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -31,8 +32,11 @@ interface SkinContextType {
   setSkinData: (data: string) => void;
   brushColor: string;
   setBrushColor: (color: string) => void;
-  tool: 'brush' | 'eraser' | 'picker' | 'fill';
-  setTool: (tool: 'brush' | 'eraser' | 'picker' | 'fill') => void;
+  tool: ToolId;
+  setTool: (tool: ToolId) => void;
+  /** Paint the matching pixel on the other side of the body too. */
+  mirror: boolean;
+  setMirror: (mirror: boolean) => void;
   brushSize: number;
   setBrushSize: (size: number) => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -88,7 +92,8 @@ const SkinContext = createContext<SkinContextType | undefined>(undefined);
 export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [skinData, setSkinData] = useState<string>('');
   const [brushColor, setBrushColor] = useState<string>('#ffffff');
-  const [tool, setTool] = useState<'brush' | 'eraser' | 'picker' | 'fill'>('brush');
+  const [tool, setTool] = useState<ToolId>('brush');
+  const [mirror, setMirror] = useState(false);
   const [brushSize, setBrushSize] = useState<number>(1);
   const [resetCameraCount, setResetCameraCount] = useState(0);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
@@ -326,7 +331,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool,
+      tool, setTool, mirror, setMirror,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,

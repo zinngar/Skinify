@@ -3,8 +3,10 @@ import {
   SkinViewer, IdleAnimation, WalkingAnimation, RunningAnimation, WaveAnimation, CrouchAnimation, FlyingAnimation, HitAnimation,
   type PlayerAnimation,
 } from 'skinview3d';
+import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { Maximize2, RotateCcw, Pause, Play } from 'lucide-react';
+import { linePoints, paintPoints, type Point } from '../lib/paintOps';
+import { Maximize2, RotateCcw, Pause, Play, Brush } from 'lucide-react';
 
 const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[] = [
   { id: 'idle', label: 'Idle', make: () => new IdleAnimation() },
@@ -21,9 +23,15 @@ const SkinViewer3D: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<SkinViewer | null>(null);
-  const { skinData, armModel, resetCameraCount } = useSkin();
+  const {
+    skinData, armModel, resetCameraCount,
+    canvasRef: skinCanvasRef, tool, brushColor, mirror, saveHistory, setBrushColor,
+  } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
+  const [painting, setPainting] = useState(false);
+  const stroke = useRef<{ id: number; last: Point | null; touched: Set<number>; changed: boolean } | null>(null);
+  const pointers = useRef(new Set<number>());
 
   useEffect(() => {
     if (canvasRef.current && !viewerRef.current) {
@@ -67,9 +75,89 @@ const SkinViewer3D: React.FC = () => {
     viewer.animation = POSES.find((p) => p.id === pose)?.make() ?? null;
   }, [pose]);
 
+  // Paint mode: the left button / one finger paints; right-drag or two fingers turn the model.
+  // The model holds still while painting.
   useEffect(() => {
-    if (viewerRef.current) viewerRef.current.autoRotate = spinning;
-  }, [spinning]);
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const c = viewer.controls;
+    c.mouseButtons.LEFT = painting ? (-1 as MOUSE) : MOUSE.ROTATE;
+    c.mouseButtons.RIGHT = painting ? MOUSE.ROTATE : MOUSE.PAN;
+    c.touches.ONE = painting ? (-1 as TOUCH) : TOUCH.ROTATE;
+    c.touches.TWO = painting ? TOUCH.DOLLY_ROTATE : TOUCH.DOLLY_PAN;
+    viewer.autoRotate = spinning && !painting;
+    if (viewer.animation) viewer.animation.paused = painting;
+  }, [painting, spinning, pose]);
+
+  /** The skin pixel under the pointer: the outer layer where it is painted, else the base layer. */
+  const pixelAt = (clientX: number, clientY: number): Point | null => {
+    const viewer = viewerRef.current, canvas = canvasRef.current, ctx = skinCanvasRef.current?.getContext('2d', { willReadFrequently: true });
+    if (!viewer || !canvas || !ctx) return null;
+    const rect = canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1), viewer.camera);
+    const skin = viewer.playerObject.skin;
+    const parts = [skin.head, skin.body, skin.rightArm, skin.leftArm, skin.rightLeg, skin.leftLeg];
+    const shown = (o: Object3D | null): boolean => !o || o === skin || (o.visible && shown(o.parent));
+    const within = (o: Object3D | null, target: Object3D): boolean => !!o && (o === target || within(o.parent, target));
+    const alpha = ctx.getImageData(0, 0, 64, 64).data;
+    for (const hit of ray.intersectObject(skin, true)) {
+      if (!hit.uv || !hit.face || !shown(hit.object)) continue;
+      // keep the pixel inside the face that was hit (hits right on an edge can round outside it)
+      const uv = (hit.object as Mesh).geometry.getAttribute('uv');
+      const us = [hit.face.a, hit.face.b, hit.face.c].map((i) => uv.getX(i) * 64);
+      const vs = [hit.face.a, hit.face.b, hit.face.c].map((i) => (1 - uv.getY(i)) * 64);
+      const clamp = (n: number, lo: number, hi: number) => Math.max(Math.round(lo), Math.min(Math.round(hi) - 1, n));
+      const x = clamp(Math.floor(hit.uv.x * 64), Math.min(...us), Math.max(...us));
+      const y = clamp(Math.floor((1 - hit.uv.y) * 64), Math.min(...vs), Math.max(...vs));
+      const outer = parts.some((p) => within(hit.object, p.outerLayer));
+      if (outer && !alpha[(y * 64 + x) * 4 + 3]) continue; // see-through outer pixel: paint what is behind it
+      return { x, y };
+    }
+    return null;
+  };
+
+  const paintAtPointer = (e: React.PointerEvent) => {
+    const s = stroke.current, viewer = viewerRef.current, skinCanvas = skinCanvasRef.current;
+    const ctx = skinCanvas?.getContext('2d', { willReadFrequently: true });
+    if (!s || !viewer || !skinCanvas || !ctx) return;
+    const p = pixelAt(e.clientX, e.clientY);
+    if (!p) { s.last = null; return; }
+    if (tool === 'picker') {
+      const d = ctx.getImageData(p.x, p.y, 1, 1).data;
+      if (d[3]) setBrushColor('#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
+      return;
+    }
+    // join nearby hits so quick strokes have no gaps (far apart means another face: just a dot)
+    const near = s.last && Math.abs(s.last.x - p.x) <= 3 && Math.abs(s.last.y - p.y) <= 3;
+    const points = near ? linePoints(s.last!, p) : [p];
+    const mode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
+    paintPoints(ctx, points, { mode, color: brushColor, mirror, model: armModel, touched: s.touched });
+    s.last = p;
+    s.changed = true;
+    viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    pointers.current.add(e.pointerId);
+    if (!painting) return;
+    if (pointers.current.size > 1) { endStroke(); return; } // second finger: turn the model instead
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    stroke.current = { id: e.pointerId, last: null, touched: new Set(), changed: false };
+    paintAtPointer(e);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (stroke.current?.id === e.pointerId) paintAtPointer(e);
+  };
+  const endStroke = () => {
+    if (stroke.current?.changed) saveHistory();
+    stroke.current = null;
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (stroke.current?.id === e.pointerId) endStroke();
+  };
 
   useEffect(() => {
     if (viewerRef.current) {
@@ -79,9 +167,33 @@ const SkinViewer3D: React.FC = () => {
 
   return (
     <div ref={containerRef} className="relative border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden shadow-xl group">
-      <canvas ref={canvasRef} className="block touch-none cursor-grab active:cursor-grabbing" />
+      <canvas
+        ref={canvasRef}
+        className={`block touch-none ${painting ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onContextMenu={(e) => painting && e.preventDefault()}
+      />
+      {painting && (
+        <div className="absolute bottom-2 left-2 right-2 px-2 py-1 text-center rounded-md bg-blue-600/90 text-[10px] font-semibold text-white pointer-events-none">
+          Painting on the model. <span className="lg:hidden">Two fingers turn it.</span><span className="hidden lg:inline">Right-drag turns it.</span>
+        </div>
+      )}
 
-      <div className="absolute top-2 right-2 flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-2 right-2 flex gap-1">
+        <button
+          onClick={() => setPainting((p) => !p)}
+          aria-pressed={painting}
+          className={`p-2.5 lg:p-1.5 rounded transition-colors ${painting ? 'bg-blue-600 text-white' : 'bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white'}`}
+          title={painting ? 'Stop painting on the model' : 'Paint on the model'}
+          aria-label={painting ? 'Stop painting on the model' : 'Paint on the model'}
+        >
+          <Brush size={14} />
+        </button>
+      </div>
+      <div className="absolute top-2 right-[3.25rem] lg:right-10 flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
         <button
           onClick={() => setSpinning((s) => !s)}
           className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
@@ -99,10 +211,12 @@ const SkinViewer3D: React.FC = () => {
         </button>
       </div>
 
-      <div className="absolute top-2 left-2 hidden lg:flex items-center gap-1.5 px-2 py-1 bg-zinc-950/50 rounded-md backdrop-blur-sm pointer-events-none">
-        <Maximize2 size={12} className="text-zinc-500" />
-        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">3D Preview</span>
-      </div>
+      {!painting && (
+        <div className="absolute top-2 left-2 hidden lg:flex items-center gap-1.5 px-2 py-1 bg-zinc-950/50 rounded-md backdrop-blur-sm pointer-events-none">
+          <Maximize2 size={12} className="text-zinc-500" />
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">3D Preview</span>
+        </div>
+      )}
 
       <div className="flex lg:flex-wrap lg:justify-center gap-1 p-1.5 overflow-x-auto border-t border-zinc-800" role="radiogroup" aria-label="Pose">
         {POSES.map((p) => (
