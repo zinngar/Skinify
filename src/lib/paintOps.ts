@@ -2,11 +2,36 @@
  * Pixel operations shared by the 2D editor and painting on the 3D model: brush, eraser,
  * darken/lighten, and mirror drawing (the matching pixel on the other side of the body).
  */
-import { BASE_BOXES, OVERLAY_BOXES, FACES, box, faceRect, type Box } from './skinCore.ts';
+import { BASE_BOXES, BASE_MASK, OVERLAY_BOXES, OVERLAY_MASK, FACES, box, faceRect, regionMask, type Box } from './skinCore.ts';
 import type { ArmModel } from './armModel.ts';
 
 export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten';
 export type Point = { x: number; y: number };
+/** Which layer the brush may paint: both, the inner (base) layer only, or the outer layer only. */
+export type LayerTarget = 'both' | 'inner' | 'outer';
+export type BodyPart = 'head' | 'body' | 'arms' | 'legs';
+export const BODY_PARTS: BodyPart[] = ['head', 'body', 'arms', 'legs'];
+
+const PART_MASKS: Record<BodyPart, Uint8Array> = {
+  head: regionMask([BASE_BOXES.head, OVERLAY_BOXES.hat]),
+  body: regionMask([BASE_BOXES.body, OVERLAY_BOXES.jacket]),
+  arms: regionMask([BASE_BOXES.rightArm, BASE_BOXES.leftArm, OVERLAY_BOXES.rightSleeve, OVERLAY_BOXES.leftSleeve]),
+  legs: regionMask([BASE_BOXES.rightLeg, BASE_BOXES.leftLeg, OVERLAY_BOXES.rightPants, OVERLAY_BOXES.leftPants]),
+};
+
+/**
+ * The pixels the brush may change (1) for a layer choice and protected body parts, or null when
+ * everything may be painted.
+ */
+export function editMask(layer: LayerTarget, protectedParts: BodyPart[]): Uint8Array | null {
+  if (layer === 'both' && !protectedParts.length) return null;
+  const m = new Uint8Array(64 * 64);
+  for (let i = 0; i < m.length; i++) {
+    const inLayer = layer === 'inner' ? BASE_MASK[i] : layer === 'outer' ? OVERLAY_MASK[i] : BASE_MASK[i] || OVERLAY_MASK[i];
+    m[i] = inLayer && !protectedParts.some((p) => PART_MASKS[p][i]) ? 1 : 0;
+  }
+  return m;
+}
 
 const slim = (b: Box) => box(b.u, b.v, 3, b.h, b.d);
 
@@ -87,6 +112,8 @@ export interface PaintOptions {
   model: ArmModel;
   /** Pixels already shaded in this stroke, so going over them again doesn't keep darkening. */
   touched?: Set<number>;
+  /** Only pixels set in this mask change (see editMask). */
+  mask?: Uint8Array | null;
 }
 
 /** Apply a paint mode to the given pixels (and their mirror images) on a 64x64 canvas. */
@@ -99,6 +126,7 @@ export function paintPoints(ctx: CanvasRenderingContext2D, points: Point[], o: P
   ctx.fillStyle = o.color;
   for (const { x, y } of all) {
     if (x < 0 || x >= 64 || y < 0 || y >= 64) continue;
+    if (o.mask && !o.mask[y * 64 + x]) continue;
     if (o.mode === 'brush') ctx.fillRect(x, y, 1, 1);
     else if (o.mode === 'eraser') ctx.clearRect(x, y, 1, 1);
     else {

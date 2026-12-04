@@ -2,14 +2,16 @@ import React from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2 } from 'lucide-react';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield } from 'lucide-react';
+import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
 import { ColorPicker, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
 const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
-    loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize
+    loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize,
+    layer, setLayer, protectedParts, toggleProtected
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
 
@@ -89,6 +91,46 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Paint on</h3>
+        <div className="flex p-0.5 rounded-lg bg-zinc-800" role="radiogroup" aria-label="Paint on layer">
+          {([['both', 'Both layers'], ['inner', 'Inner'], ['outer', 'Outer']] as [LayerTarget, string][]).map(([id, text]) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={layer === id}
+              onClick={() => setLayer(id)}
+              title={id === 'inner' ? 'Only the body itself (the outer layer is hidden in 3D)' : id === 'outer' ? 'Only the outer layer (hat, jacket, sleeves, pants)' : undefined}
+              className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-colors ${layer === id ? 'bg-zinc-600 text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1" role="group" aria-label="Protect body parts">
+          <Shield size={13} className="text-zinc-500 shrink-0 mx-1" />
+          {BODY_PARTS.map((part) => {
+            const on = protectedParts.includes(part);
+            return (
+              <button
+                key={part}
+                onClick={() => toggleProtected(part)}
+                aria-pressed={on}
+                title={on ? `The ${part} can't be painted` : `Protect the ${part} from the brush`}
+                className={`flex-1 py-1.5 rounded-md text-[11px] font-semibold capitalize border transition-colors ${
+                  on ? 'bg-amber-500 border-amber-400 text-zinc-950' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {part}
+              </button>
+            );
+          })}
+        </div>
+        {(layer !== 'both' || protectedParts.length > 0) && (
+          <p className="text-[10px] text-zinc-500 px-1">Darkened pixels can't be painted.</p>
+        )}
       </div>
 
       <div className="space-y-4">

@@ -1,9 +1,9 @@
-import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
-import type { ToolId } from '../lib/paintOps';
+import { editMask, type BodyPart, type LayerTarget, type ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -37,6 +37,13 @@ interface SkinContextType {
   /** Paint the matching pixel on the other side of the body too. */
   mirror: boolean;
   setMirror: (mirror: boolean) => void;
+  /** Which layer the brush paints, and body parts it must not touch. */
+  layer: LayerTarget;
+  setLayer: (layer: LayerTarget) => void;
+  protectedParts: BodyPart[];
+  toggleProtected: (part: BodyPart) => void;
+  /** Pixels the brush may change, or null for all (from layer and protectedParts). */
+  paintMask: Uint8Array | null;
   brushSize: number;
   setBrushSize: (size: number) => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -99,6 +106,12 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor, setBrushColor] = useState<string>('#ffffff');
   const [tool, setTool] = useState<ToolId>('brush');
   const [mirror, setMirror] = useState(false);
+  const [layer, setLayer] = useState<LayerTarget>('both');
+  const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
+  const toggleProtected = useCallback((part: BodyPart) => {
+    setProtectedParts((l) => (l.includes(part) ? l.filter((p) => p !== part) : [...l, part]));
+  }, []);
+  const paintMask = useMemo(() => editMask(layer, protectedParts), [layer, protectedParts]);
   const [brushSize, setBrushSize] = useState<number>(1);
   const [resetCameraCount, setResetCameraCount] = useState(0);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
@@ -350,7 +363,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror,
+      tool, setTool, mirror, setMirror, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,

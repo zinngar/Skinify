@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'react';
 import { Minus, Plus, Grid3x3, Maximize } from 'lucide-react';
 
 const MIN_ZOOM = 1;
@@ -10,7 +10,7 @@ import { brushPoints, linePoints, mirrorPoint, paintPoints, rectPoints, type Poi
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, tool, brushSize, mirror, armModel,
+    brushColor, tool, brushSize, mirror, armModel, paintMask,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -63,6 +63,19 @@ const PixelEditor: React.FC = () => {
     });
   }, [references]);
 
+  // a dark veil over the pixels the brush can't change (other layer, protected parts)
+  const veil = useMemo(() => {
+    if (!paintMask) return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const vctx = c.getContext('2d');
+    if (!vctx) return null;
+    const img = vctx.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i++) if (!paintMask[i]) img.data[i * 4 + 3] = 150;
+    vctx.putImageData(img, 0, 0);
+    return c;
+  }, [paintMask]);
+
   const updateDisplay = useCallback(() => {
     const displayCanvas = displayCanvasRef.current;
     const hiddenCanvas = hiddenCanvasRef.current;
@@ -100,6 +113,7 @@ const PixelEditor: React.FC = () => {
 
     // Draw actual skin
     ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, size, size);
+    if (veil) ctx.drawImage(veil, 0, 0, 64, 64, 0, 0, size, size);
 
     if (showGrid && px >= 3) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
@@ -114,7 +128,7 @@ const PixelEditor: React.FC = () => {
       }
       ctx.stroke();
     }
-  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr]);
+  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr, veil]);
 
   // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
@@ -175,7 +189,7 @@ const PixelEditor: React.FC = () => {
   /** Paint the given pixels with the current tool, brush size and mirror setting. */
   const paintAll = (ctx: CanvasRenderingContext2D, points: Point[], touched?: Set<number>) => {
     const pts = brushSize > 1 ? points.flatMap((p) => brushPoints(p, brushSize)) : points;
-    paintPoints(ctx, pts, { mode: paintMode, color: brushColor, mirror, model: armModel, touched });
+    paintPoints(ctx, pts, { mode: paintMode, color: brushColor, mirror, model: armModel, touched, mask: paintMask });
   };
 
   const paintAt = (ctx: CanvasRenderingContext2D, x: number, y: number, touched?: Set<number>) => {
@@ -323,6 +337,7 @@ const PixelEditor: React.FC = () => {
     while (stack.length > 0) {
       const [curX, curY] = stack.pop()!;
       if (curX < 0 || curX >= 64 || curY < 0 || curY >= 64) continue;
+      if (paintMask && !paintMask[curY * 64 + curX]) continue;
 
       const currentColor = getPixelColor(data, curX, curY);
       if (colorsMatch(currentColor, targetColor)) {
