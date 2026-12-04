@@ -27,6 +27,9 @@ import {
 import {
   CAMO_KINDS, CAMO_LABELS, CAMO_VARIANTS, adaptCamoHuman, camoRerolls, genCamoColors, isCamoKind, paintCamoCostume, type CamoKind,
 } from './skinCamo.ts';
+import {
+  GALAXY_KINDS, GALAXY_LABELS, GALAXY_VARIANTS, adaptGalaxyHuman, galaxyRerolls, genGalaxyColors, isGalaxyKind, paintGalaxyCostume, type GalaxyKind,
+} from './skinGalaxy.ts';
 
 export type PopKind =
   | EventKind
@@ -34,6 +37,7 @@ export type PopKind =
   | MoreKind
   | FunnyKind
   | CamoKind
+  | GalaxyKind
   | 'superhero' | 'villain' | 'luchador'
   | 'vampire' | 'mummy' | 'werewolf' | 'scarecrow'
   | 'pirate' | 'cowboy' | 'viking' | 'samurai'
@@ -48,6 +52,7 @@ export const POP_GROUPS: { id: string; label: string; kinds: PopKind[] }[] = [
   { id: 'stars', label: 'Stars', kinds: ['rockstar', 'popstar', 'gamer'] },
   { id: 'funny', label: 'Funny', kinds: FUNNY_KINDS },
   { id: 'camo', label: 'Camo', kinds: CAMO_KINDS },
+  { id: 'galaxy', label: 'Space saga', kinds: GALAXY_KINDS },
   { id: 'food', label: 'Food', kinds: FOOD_KINDS },
   { id: 'onesies', label: 'Onesies', kinds: ONESIE_KINDS },
   { id: 'history', label: 'History', kinds: HISTORY_KINDS },
@@ -73,6 +78,7 @@ export const POP_LABELS: Record<PopKind, string> = {
   ...MORE_LABELS,
   ...FUNNY_LABELS,
   ...CAMO_LABELS,
+  ...GALAXY_LABELS,
 };
 
 export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
@@ -86,6 +92,7 @@ export const POP_VARIANTS: Record<PopKind, Record<string, number>> = {
   ...MORE_VARIANTS,
   ...FUNNY_VARIANTS,
   ...CAMO_VARIANTS,
+  ...GALAXY_VARIANTS,
 };
 
 // ---------------------------------------------------------------------------
@@ -99,6 +106,7 @@ export function genPopColors(rng: Rng, wild: boolean, c: CostumeSpec, skin: RGB)
   if (isMoreKind(k)) return genMoreColors(rng, wild, c);
   if (isFunnyKind(k)) return genFunnyColors(rng, wild, c);
   if (isCamoKind(k)) return genCamoColors(rng, wild, c);
+  if (isGalaxyKind(k)) return genGalaxyColors(rng, wild, c);
   const bright = () => (wild ? randomHue(rng, 70, 45) : pick(rng, BRIGHT));
   switch (k) {
     case 'superhero':
@@ -238,6 +246,7 @@ export function adaptPopHuman(rng: Rng, wild: boolean, kind: PopKind, h: HumanLi
   if (isMoreKind(kind)) return adaptMoreHuman(rng, wild, kind, h, parts);
   if (isFunnyKind(kind)) return adaptFunnyHuman(rng, wild, kind, h, parts);
   if (isCamoKind(kind)) return adaptCamoHuman(rng, wild, kind, h, parts);
+  if (isGalaxyKind(kind)) return adaptGalaxyHuman(rng, wild, kind, h, parts);
   if (parts.hair && HAIRLESS.includes(kind)) h.hair.style = 'bald';
   if (parts.face) {
     h.face.accessory = kind === 'rockstar' && rng() < 0.4 ? 'sunglasses' : 'none';
@@ -291,6 +300,7 @@ export function popRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit'
   if (isMoreKind(k)) return moreRerolls(c);
   if (isFunnyKind(k)) return funnyRerolls(c);
   if (isCamoKind(k)) return camoRerolls(c);
+  if (isGalaxyKind(k)) return galaxyRerolls(c);
   if (k === 'mummy' || k === 'werewolf' || k === 'scarecrow') return ['outfit', 'colors'];
   if (k === 'luchador') return ['skin', 'face', 'outfit', 'colors'];
   if (k === 'superhero' && c.variant === 'cowl') return ['skin', 'outfit', 'colors'];
@@ -319,6 +329,7 @@ export function paintPopCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike,
   if (isMoreKind(c.kind)) return paintMoreCostume(paint, c, h, seed);
   if (isFunnyKind(c.kind)) return paintFunnyCostume(paint, c, h, seed);
   if (isCamoKind(c.kind)) return paintCamoCostume(paint, c, h, seed);
+  if (isGalaxyKind(c.kind)) return paintGalaxyCostume(paint, c, h, seed);
   const { main, alt, accent, glow } = c;
   const sd = seed & 0xffff;
   const arms = [B.rightArm, B.leftArm];

@@ -85,6 +85,10 @@ interface SkinContextType {
   setRandomMode: (mode: RandomMode) => void;
   /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
   addAddon: (id: AddonId, color?: string) => Promise<void>;
+  /** Add-ons painted so far, with the pixels each one changed (see addonsOnSkin). */
+  addonHistory: AddonEntry[];
+  /** Take an add-on off again: its pixels go back to what was under them, unless painted over since. */
+  removeAddon: (key: number) => void;
   mixThemes: Record<MixPart, Theme>;
   setMixTheme: (part: MixPart, theme: Theme) => void;
   mixLocks: MixPart[];
@@ -108,6 +112,8 @@ interface SkinContextType {
 
 export type RandomMode = 'whole' | 'mix' | 'addons';
 
+export interface AddonEntry { key: number; id: AddonId; before: Uint8ClampedArray; after: Uint8ClampedArray }
+
 const SkinContext = createContext<SkinContextType | undefined>(undefined);
 
 export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
@@ -116,6 +122,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [tool, setTool] = useState<ToolId>('brush');
   const [mirror, setMirror] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
+  const [addonHistory, setAddonHistory] = useState<AddonEntry[]>([]);
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
   const [layer, setLayer] = useState<LayerTarget>('both');
   const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
@@ -373,11 +380,30 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as [number, number, number]
       : gen.addonColor(id, seed);
     const model = armModelRef.current;
-    loadPixels(gen.applyAddon(ctx.getImageData(0, 0, 64, 64).data, id, rgb, seed), model);
+    const before = ctx.getImageData(0, 0, 64, 64).data;
+    const after = gen.applyAddon(before, id, rgb, seed);
+    loadPixels(after, model);
+    setAddonHistory((h) => [...h.slice(-29), { key: Date.now() + Math.random(), id, before: new Uint8ClampedArray(before), after: new Uint8ClampedArray(after) }]);
     // re-rolling a part would repaint the skin and lose the add-on, so re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
   }, [loadPixels]);
+
+  const removeAddon = useCallback((key: number) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    const entry = addonHistory.find((e) => e.key === key);
+    if (!ctx || !entry) return;
+    const img = ctx.getImageData(0, 0, 64, 64);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const changed = entry.before[i] !== entry.after[i] || entry.before[i + 1] !== entry.after[i + 1] || entry.before[i + 2] !== entry.after[i + 2] || entry.before[i + 3] !== entry.after[i + 3];
+      const untouched = d[i] === entry.after[i] && d[i + 1] === entry.after[i + 1] && d[i + 2] === entry.after[i + 2] && d[i + 3] === entry.after[i + 3];
+      if (changed && untouched) d.set(entry.before.subarray(i, i + 4), i);
+    }
+    ctx.putImageData(img, 0, 0);
+    // the entry stays: undo can bring the add-on back, and then it can be removed again
+    saveHistory();
+  }, [addonHistory, saveHistory]);
 
   const resetCamera = useCallback(() => {
     setResetCameraCount(c => c + 1);
@@ -394,7 +420,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
-      randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
+      randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
       resetCameraCount, resetCamera,
       references, setReferences,
