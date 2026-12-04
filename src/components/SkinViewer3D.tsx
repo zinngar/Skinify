@@ -5,8 +5,11 @@ import {
 } from 'skinview3d';
 import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { fillRegion, linePoints, mirrorPoint, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
-import { Maximize2, RotateCcw, Pause, Play, Brush } from 'lucide-react';
+import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
+import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
+import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
+import { encodeGif } from '../lib/gif';
+import { downloadBlob } from '../lib/zip';
 
 const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[] = [
   { id: 'idle', label: 'Idle', make: () => new IdleAnimation() },
@@ -16,6 +19,10 @@ const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[]
   { id: 'crouch', label: 'Sneak', make: () => new CrouchAnimation() },
   { id: 'hit', label: 'Punch', make: () => new HitAnimation() },
   { id: 'fly', label: 'Fly', make: () => new FlyingAnimation() },
+  { id: 'dance', label: 'Dance', make: () => new DanceAnimation() },
+  { id: 'swing', label: 'Swing', make: () => new SwingAnimation() },
+  { id: 'cheer', label: 'Cheer', make: () => new CheerAnimation() },
+  { id: 'sit', label: 'Sit', make: () => new SitAnimation() },
   { id: 'still', label: 'Still', make: () => null },
 ];
 
@@ -25,11 +32,12 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
+    canvasRef: skinCanvasRef, cape, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
   const [painting, setPainting] = useState(false);
+  const [recording, setRecording] = useState(false);
   const stroke = useRef<{ id: number; last: Point | null; touched: Set<number>; changed: boolean } | null>(null);
   const pointers = useRef(new Set<number>());
 
@@ -81,6 +89,51 @@ const SkinViewer3D: React.FC = () => {
       viewerRef.current.loadSkin(skinData, { model: armModel === 'slim' ? 'slim' : 'default' });
     }
   }, [skinData, armModel]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    if (cape) viewer.loadCape(cape);
+    else viewer.resetCape();
+  }, [cape]);
+
+  /** Saves one full turn of the model, in the current pose, as a looping GIF. */
+  const saveGif = async () => {
+    const viewer = viewerRef.current;
+    if (!viewer || recording) return;
+    setRecording(true);
+    await new Promise((r) => setTimeout(r, 30)); // let the button show it's working
+    const W = 240, H = 300, FRAMES = 48;
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const ctx = out.getContext('2d', { willReadFrequently: true })!;
+    const wrapper = viewer.playerWrapper;
+    const startY = wrapper.rotation.y;
+    const wasPaused = viewer.renderPaused;
+    viewer.renderPaused = true;
+    const frames: Uint8ClampedArray[] = [];
+    try {
+      const src = viewer.canvas;
+      // Fit the model's canvas into the GIF, keeping its shape
+      const k = Math.min(W / src.width, H / src.height);
+      const dw = src.width * k, dh = src.height * k;
+      for (let i = 0; i < FRAMES; i++) {
+        wrapper.rotation.y = startY + (i / FRAMES) * Math.PI * 2;
+        viewer.animation?.update(viewer.playerObject, 1 / 20);
+        viewer.render();
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        frames.push(ctx.getImageData(0, 0, W, H).data);
+      }
+    } finally {
+      wrapper.rotation.y = startY;
+      viewer.renderPaused = wasPaused;
+    }
+    downloadBlob(encodeGif(frames, W, H, 5), 'skin-turntable.gif');
+    setRecording(false);
+  };
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -149,6 +202,20 @@ const SkinViewer3D: React.FC = () => {
     if (tool === 'picker') {
       const d = ctx.getImageData(p.x, p.y, 1, 1).data;
       if (d[3]) setBrushColor('#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
+      return;
+    }
+    if (tool === 'select') return; // selections are made on the flat texture
+    if (tool === 'outline') {
+      if (s.changed) return; // one outline per tap
+      const img = ctx.getImageData(0, 0, 64, 64);
+      const region = fillRegion(img.data, p, paintMask, OUTLINE_TOLERANCE);
+      const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+      const other = m ? fillRegion(img.data, m, paintMask, OUTLINE_TOLERANCE) : [];
+      outlineRegion(img.data, region);
+      if (other.some((i) => !region.includes(i))) outlineRegion(img.data, other);
+      ctx.putImageData(img, 0, 0);
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
       return;
     }
     if (tool === 'stamp' || tool === 'pattern') {
@@ -233,6 +300,15 @@ const SkinViewer3D: React.FC = () => {
         </button>
       </div>
       <div className="absolute top-2 right-[3.25rem] lg:right-10 flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+        <button
+          onClick={saveGif}
+          disabled={recording}
+          className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
+          title="Save a spinning GIF"
+          aria-label="Save a spinning GIF"
+        >
+          {recording ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
+        </button>
         <button
           onClick={() => setSpinning((s) => !s)}
           className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"

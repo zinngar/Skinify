@@ -6,25 +6,46 @@
 import { BASE_BOXES as B, OVERLAY_BOXES as O, FACES, faceRect, type Box, type RGB } from './skinCore.ts';
 import { createRandomSkin, kindOf, type GenderChoice, type Theme } from './randomSkin.ts';
 
-export type MixPart = 'head' | 'body' | 'arms' | 'legs';
-export const MIX_PARTS: MixPart[] = ['head', 'body', 'arms', 'legs'];
+export type MixPart = 'head' | 'body' | 'arms' | 'legs' | 'feet';
+export const MIX_PARTS: MixPart[] = ['head', 'body', 'arms', 'legs', 'feet'];
+
+const LEG_BOXES = [B.rightLeg, B.leftLeg, O.rightPants, O.leftPants];
+/** The bottom rows of the legs that count as feet (shoes and boots). */
+export const FEET_ROWS = 4;
 
 const PART_BOXES: Record<MixPart, Box[]> = {
   head: [B.head, O.hat],
   body: [B.body, O.jacket],
   arms: [B.rightArm, B.leftArm, O.rightSleeve, O.leftSleeve],
-  legs: [B.rightLeg, B.leftLeg, O.rightPants, O.leftPants],
+  legs: LEG_BOXES,
+  feet: LEG_BOXES,
 };
 
-/** Copy one part (every face of its base and overlay boxes) from `src` into `dst` (64x64 RGBA). */
-export function copyPart(dst: Uint8ClampedArray, src: Uint8ClampedArray, part: MixPart) {
+/** The rectangles [x, y, w, h] of one part: legs stop above the feet, feet are the bottom rows and soles. */
+const partRects = (part: MixPart): [number, number, number, number][] => {
+  const out: [number, number, number, number][] = [];
   for (const b of PART_BOXES[part]) {
     for (const f of FACES) {
       const [fx, fy, fw, fh] = faceRect(b, f);
-      for (let y = fy; y < fy + fh; y++) {
-        const i = (y * 64 + fx) * 4;
-        dst.set(src.subarray(i, i + fw * 4), i);
-      }
+      if (part === 'legs') {
+        if (f === 'bottom') continue;
+        out.push(f === 'top' ? [fx, fy, fw, fh] : [fx, fy, fw, fh - FEET_ROWS]);
+      } else if (part === 'feet') {
+        if (f === 'top') continue;
+        out.push(f === 'bottom' ? [fx, fy, fw, fh] : [fx, fy + fh - FEET_ROWS, fw, FEET_ROWS]);
+      } else out.push([fx, fy, fw, fh]);
+    }
+  }
+  return out;
+};
+const PART_RECTS = Object.fromEntries(MIX_PARTS.map((p) => [p, partRects(p)])) as Record<MixPart, [number, number, number, number][]>;
+
+/** Copy one part (its base and overlay boxes) from `src` into `dst` (64x64 RGBA). */
+export function copyPart(dst: Uint8ClampedArray, src: Uint8ClampedArray, part: MixPart) {
+  for (const [fx, fy, fw, fh] of PART_RECTS[part]) {
+    for (let y = fy; y < fy + fh; y++) {
+      const i = (y * 64 + fx) * 4;
+      dst.set(src.subarray(i, i + fw * 4), i);
     }
   }
 }
@@ -110,8 +131,10 @@ export function mixParts(opts: {
   for (const part of parts) {
     const theme = opts.themes[part];
     const o = { theme, wild: opts.wild, gender: opts.gender, skinTone };
-    let roll = (opts.together && shared.get(theme)) || createRandomSkin(o);
-    for (let i = 0; i < 4 && !shared.has(theme) && kindOf(roll.spec) === kinds[part] && kindOf(roll.spec) !== theme; i++) {
+    // Feet rolled with the legs from the same theme come from the same skin, so trousers reach the shoes
+    const withLegs = part === 'feet' && parts.includes('legs') && opts.themes.legs === theme;
+    let roll = ((opts.together || withLegs) && shared.get(theme)) || createRandomSkin(o);
+    for (let i = 0; i < 4 && !((opts.together || withLegs) && shared.has(theme)) && kindOf(roll.spec) === kinds[part] && kindOf(roll.spec) !== theme; i++) {
       roll = createRandomSkin(o);
     }
     shared.set(theme, roll);

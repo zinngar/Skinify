@@ -3,7 +3,7 @@ import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
-import { editMask, type BodyPart, type LayerTarget, type PatternId, type StampId, type ToolId } from '../lib/paintOps';
+import { editMask, type BodyPart, type LayerTarget, type PatternId, type Rect, type StampId, type ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -44,6 +44,11 @@ interface SkinContextType {
   brushColor2: string;
   setBrushColor2: (color: string) => void;
   /** The stamp tool's shape and the pattern fill's pattern. */
+  /** Select tool: the selected area, and whether dragging it copies instead of moving. */
+  selection: Rect | null;
+  setSelection: (r: Rect | null) => void;
+  selectCopy: boolean;
+  setSelectCopy: (c: boolean) => void;
   stamp: StampId;
   setStamp: (id: StampId) => void;
   pattern: PatternId;
@@ -70,6 +75,9 @@ interface SkinContextType {
   recent: SavedSkin[];
   favorites: SavedSkin[];
   isFavorite: boolean;
+  /** The cape shown on the 3D preview (a 64 × 32 PNG data URL), or null for none. */
+  cape: string | null;
+  setCape: (cape: string | null) => void;
   toggleFavorite: () => void;
   removeFavorite: (id: string) => void;
   renameFavorite: (id: string, name: string) => void;
@@ -129,6 +137,8 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [checkOpen, setCheckOpen] = useState(false);
   const [addonHistory, setAddonHistory] = useState<AddonEntry[]>([]);
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
+  const [selection, setSelection] = useState<Rect | null>(null);
+  const [selectCopy, setSelectCopy] = useState(false);
   const [stamp, setStamp] = useState<StampId>('star');
   const [pattern, setPattern] = useState<PatternId>('stripes');
   const [layer, setLayer] = useState<LayerTarget>('both');
@@ -208,6 +218,20 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     }
   }, [restore]);
 
+  // Ctrl/⌘ + Z undoes, Ctrl/⌘ + Shift + Z or Ctrl + Y redoes (not while typing in a field)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
   const clearCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (canvas) {
@@ -259,6 +283,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (data) setRecent((r) => addTo(r, { id: newId(), data, model: armModelRef.current, kind }, RECENT_MAX));
   }, []);
   const isFavorite = favorites.some((f) => f.data === skinData);
+  const [cape, setCape] = useState<string | null>(null);
   const toggleFavorite = useCallback(() => {
     const data = canvasRef.current?.toDataURL();
     if (!data) return;
@@ -276,9 +301,9 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>('human');
   const [locks, setLocks] = useState<RerollPart[]>([]);
   const [randomMode, setRandomMode] = useState<RandomMode>('whole');
-  const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any' });
+  const [mixThemes, setMixThemes] = useState<Record<MixPart, Theme>>({ head: 'any', body: 'any', arms: 'any', legs: 'any', feet: 'any' });
   const [mixLocks, setMixLocks] = useState<MixPart[]>([]);
-  const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null });
+  const [mixKinds, setMixKinds] = useState<Record<MixPart, string | null>>({ head: null, body: null, arms: null, legs: null, feet: null });
   const [matchTone, setMatchTone] = useState(true);
 
   const toggleLock = useCallback((part: RerollPart) => {
@@ -301,7 +326,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setRandomSpec(spec);
     const k = gen.kindOf(spec);
     remember(k);
-    setMixKinds({ head: k, body: k, arms: k, legs: k });
+    setMixKinds({ head: k, body: k, arms: k, legs: k, feet: k });
     // drop locks on parts the new skin doesn't have (e.g. 'hair' on a robot)
     const available = gen.rerollsFor(spec);
     setLocks((l) => l.filter((p) => available.includes(p)));
@@ -314,7 +339,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     loadPixels(gen.convertArms(pixels, 'classic', model), model);
     setRandomSpec(spec);
     remember('blockCamo');
-    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo' });
+    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo', feet: 'blockCamo' });
     setLocks([]);
   }, [loadPixels, remember]);
 
@@ -365,7 +390,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   /** Re-roll one part, or every unlocked part. */
   const mix = useCallback(async (part?: MixPart) => {
-    const parts = part ? [part] : (['head', 'body', 'arms', 'legs'] as MixPart[]).filter((p) => !mixLocks.includes(p));
+    const parts = part ? [part] : (['head', 'body', 'arms', 'legs', 'feet'] as MixPart[]).filter((p) => !mixLocks.includes(p));
     await runMix(parts, mixLocks);
   }, [mixLocks, runMix]);
 
@@ -373,9 +398,9 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setRandomMode('mix');
     setMixLocks(['head']);
     // one new outfit from the whole-skin theme, so body, arms and legs belong together
-    const themes = { head: mixThemes.head, body: theme, arms: theme, legs: theme };
+    const themes = { head: mixThemes.head, body: theme, arms: theme, legs: theme, feet: theme };
     setMixThemes(themes);
-    await runMix(['body', 'arms', 'legs'], ['head'], themes, true);
+    await runMix(['body', 'arms', 'legs', 'feet'], ['head'], themes, true);
   }, [runMix, mixThemes, theme]);
 
   const addAddon = useCallback(async (id: AddonId, color?: string) => {
@@ -420,12 +445,12 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
+      recent, favorites, isFavorite, cape, setCape, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,

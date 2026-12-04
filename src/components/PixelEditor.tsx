@@ -6,11 +6,14 @@ const MAX_ZOOM = 40;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
 
 import { useSkin } from '../context/SkinContext';
-import { brushPoints, fillRegion, linePoints, mirrorPoint, paintGradient, paintPattern, paintPoints, rectPoints, stampPoints, type Point } from '../lib/paintOps';
+import {
+  brushPoints, fillRegion, inRect, linePoints, mirrorPoint, moveRect, OUTLINE_TOLERANCE, outlineRegion, paintGradient, paintPattern, paintPoints, rectBetween, rectPoints, stampPoints,
+  type Point, type Rect,
+} from '../lib/paintOps';
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask, stamp, pattern,
+    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask, stamp, pattern, selection, setSelection, selectCopy,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -25,7 +28,7 @@ const PixelEditor: React.FC = () => {
 
   // Pointer / gesture state (refs: they change on every move and must not re-render)
   const pointers = useRef<Map<number, Point>>(new Map());
-  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number>; region?: number[] } | null>(null);
+  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number>; region?: number[]; select?: { move: Rect | null } } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number; mid: Point; scroll: Point } | null>(null);
   const pendingScroll = useRef<Point | null>(null);
 
@@ -128,7 +131,21 @@ const PixelEditor: React.FC = () => {
       }
       ctx.stroke();
     }
-  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr, veil]);
+
+    // The selected area: a light and a dark dashed line so it shows on any colour
+    if (tool === 'select' && selection && selection.w > 0 && selection.h > 0) {
+      const lw = Math.max(1, dpr * 1.5);
+      ctx.lineWidth = lw;
+      const r = [selection.x * px + lw / 2, selection.y * px + lw / 2, selection.w * px - lw, selection.h * px - lw] as const;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+      ctx.strokeRect(...r);
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeRect(...r);
+      ctx.setLineDash([]);
+    }
+  }, [hiddenCanvasRef, showGrid, references, templateVisible, templateOpacity, dpr, veil, tool, selection]);
 
   // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
@@ -282,6 +299,30 @@ const PixelEditor: React.FC = () => {
       return;
     }
 
+    if (tool === 'outline') {
+      if (p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64) {
+        const img = ctx.getImageData(0, 0, 64, 64);
+        const region = fillRegion(img.data, p, paintMask, OUTLINE_TOLERANCE);
+        const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+        const other = m ? fillRegion(img.data, m, paintMask, OUTLINE_TOLERANCE) : [];
+        const n = outlineRegion(img.data, region) + (other.some((i) => !region.includes(i)) ? outlineRegion(img.data, other) : 0);
+        if (n) {
+          ctx.putImageData(img, 0, 0);
+          updateDisplay();
+          saveHistory();
+        }
+      }
+      return;
+    }
+
+    if (tool === 'select') {
+      const snapshot = ctx.getImageData(0, 0, 64, 64);
+      const move = selection && inRect(selection, p) ? selection : null;
+      stroke.current = { id: e.pointerId, start: p, last: p, snapshot, touched: new Set(), select: { move } };
+      if (!move) setSelection(rectBetween(p, p));
+      return;
+    }
+
     if (tool === 'fill') {
       if (p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64) {
         floodFill(ctx, p.x, p.y, brushColor);
@@ -338,6 +379,18 @@ const PixelEditor: React.FC = () => {
     const ctx = getCtx();
     const p = toPixel(e.clientX, e.clientY);
     if (!ctx || !p || (p.x === s.last.x && p.y === s.last.y)) return;
+    if (s.select) {
+      const r = s.select.move;
+      if (r && s.snapshot) {
+        // drag the selected pixels: redraw them at the new place over the snapshot
+        const dx = p.x - s.start.x, dy = p.y - s.start.y;
+        ctx.putImageData(new ImageData(moveRect(s.snapshot.data, r, dx, dy, selectCopy, paintMask) as Uint8ClampedArray<ArrayBuffer>, 64, 64), 0, 0);
+        setSelection({ ...r, x: r.x + dx, y: r.y + dy });
+      } else setSelection(rectBetween(s.start, p));
+      s.last = p;
+      updateDisplay();
+      return;
+    }
     if (tool === 'gradient') drawGradient(ctx, s, p);
     else if (isShape) drawShape(ctx, s.start, p, s.snapshot);
     // a line between move events so fast strokes don't leave gaps
@@ -352,7 +405,23 @@ const PixelEditor: React.FC = () => {
       if (pointers.current.size < 2) pinch.current = null;
       return;
     }
-    if (stroke.current?.id === e.pointerId) endStroke();
+    const s = stroke.current;
+    if (s?.id === e.pointerId && s.select) {
+      stroke.current = null;
+      const moved = s.last.x !== s.start.x || s.last.y !== s.start.y;
+      if (s.select.move) {
+        if (moved) {
+          // keep the part of the moved selection that is still on the texture
+          const r = s.select.move;
+          const dx = s.last.x - s.start.x, dy = s.last.y - s.start.y;
+          const clipped = rectBetween({ x: r.x + dx, y: r.y + dy }, { x: r.x + dx + r.w - 1, y: r.y + dy + r.h - 1 });
+          setSelection(clipped.w && clipped.h ? clipped : null);
+          saveHistory();
+        }
+      } else if (!moved) setSelection(null); // a tap outside the selection clears it
+      return;
+    }
+    if (s?.id === e.pointerId) endStroke();
   };
 
   const floodFill = (ctx: CanvasRenderingContext2D, x: number, y: number, fillColor: string) => {

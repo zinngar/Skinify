@@ -4,7 +4,7 @@ import { useSkin } from '../context/SkinContext';
 import { MIX_PARTS, type MixPart } from '../lib/mixSkin';
 import { THEME_OPTION_GROUPS, themeLabel, themeOptionLabel } from '../lib/themeLabels';
 
-const PART_LABELS: Record<MixPart, string> = { head: 'Head', body: 'Body', arms: 'Arms', legs: 'Legs' };
+const PART_LABELS: Record<MixPart, string> = { head: 'Head', body: 'Body', arms: 'Arms', legs: 'Legs', feet: 'Feet' };
 
 /** Build a skin from parts of different random skins; locked parts keep what's on the canvas. */
 const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactNode }> = ({ wildToggle, lookSwitch }) => {

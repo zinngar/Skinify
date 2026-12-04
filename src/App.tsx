@@ -6,6 +6,7 @@ import PixelEditor from './components/PixelEditor';
 import ReferenceManager from './components/ReferenceManager';
 import SkinSearch from './components/SkinSearch';
 import PreviewControls from './components/PreviewControls';
+import CapeDesigner from './components/CapeDesigner';
 
 // The 3D viewer (three.js) and the randomizer (all the skin generators) are the heavy parts,
 // so they load separately and the editor appears first.
@@ -26,6 +27,7 @@ const Preview = ({ viewerClass = '' }: { viewerClass?: string }) => (
       </Suspense>
     </div>
     <PreviewControls />
+    <CapeDesigner />
   </div>
 );
 const Randomizer = () => (
