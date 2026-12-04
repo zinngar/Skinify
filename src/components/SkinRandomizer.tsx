@@ -1,5 +1,5 @@
-import React from 'react';
-import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu, Shuffle } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
 import { ALL_MOBS, COSTUME_GROUPS, MOB_GROUPS, isCreature, isMobKind, kindOf, rerollsFor, seasonName, type GenderChoice, type RerollPart, type Theme } from '../lib/randomSkin';
 import { themeLabel as label } from '../lib/themeLabels';
@@ -45,7 +45,25 @@ const chip = (active: boolean) =>
   }`;
 
 const SkinRandomizer: React.FC = () => {
-  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode } = useSkin();
+  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode, skinData, keepHeadRollRest } = useSkin();
+  // a head that was drawn or imported (not rolled here) can be kept while the rest is rolled
+  const [headPainted, setHeadPainted] = useState(false);
+  useEffect(() => {
+    if (!skinData) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d');
+      if (!ctx || !live) return;
+      ctx.drawImage(img, 0, 0);
+      setHeadPainted(ctx.getImageData(8, 8, 8, 8).data.some((v, i) => i % 4 === 3 && v > 0));
+    };
+    img.src = skinData;
+    return () => { live = false; };
+  }, [skinData]);
+  const ownHead = !randomSpec && !!skinData && headPainted;
   const category = categoryOf(theme);
   const kind: Theme = randomSpec ? kindOf(randomSpec) : 'human';
   const parts: RerollPart[] = randomSpec ? rerollsFor(randomSpec) : ['skin', 'hair', 'face', 'outfit', 'colors'];
@@ -188,6 +206,17 @@ const SkinRandomizer: React.FC = () => {
         <p className="-mt-1.5 text-[11px] text-amber-400/90 flex items-center gap-1">
           <Lock size={11} /> Keeping {lockedNames.join(', ')}
         </p>
+      )}
+
+      {ownHead && (
+        <button
+          onClick={() => keepHeadRollRest()}
+          title="Keep the head on the canvas and roll a new body, arms and legs (in Mix & match)"
+          className="-mt-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-fuchsia-500/50 bg-fuchsia-500/10 hover:bg-fuchsia-500/20 text-fuchsia-200 text-xs font-semibold transition-colors"
+        >
+          <Shuffle size={14} />
+          Keep my head, roll the rest
+        </button>
       )}
 
       <div>

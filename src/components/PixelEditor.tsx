@@ -5,12 +5,12 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 40;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
 
-type Point = { x: number; y: number };
 import { useSkin } from '../context/SkinContext';
+import { brushPoints, linePoints, mirrorPoint, paintPoints, rectPoints, type Point } from '../lib/paintOps';
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, tool, brushSize,
+    brushColor, tool, brushSize, mirror, armModel,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -25,7 +25,7 @@ const PixelEditor: React.FC = () => {
 
   // Pointer / gesture state (refs: they change on every move and must not re-render)
   const pointers = useRef<Map<number, Point>>(new Map());
-  const stroke = useRef<{ id: number; last: Point; snapshot: ImageData | null } | null>(null);
+  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number> } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number; mid: Point; scroll: Point } | null>(null);
   const pendingScroll = useRef<Point | null>(null);
 
@@ -169,36 +169,32 @@ const PixelEditor: React.FC = () => {
   const getCtx = () =>
     hiddenCanvasRef.current?.getContext('2d', { willReadFrequently: true }) ?? null;
 
-  const paintAt = (ctx: CanvasRenderingContext2D, x: number, y: number) => {
+  const isShape = tool === 'line' || tool === 'rect';
+  const paintMode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
+
+  /** Paint the given pixels with the current tool, brush size and mirror setting. */
+  const paintAll = (ctx: CanvasRenderingContext2D, points: Point[], touched?: Set<number>) => {
+    const pts = brushSize > 1 ? points.flatMap((p) => brushPoints(p, brushSize)) : points;
+    paintPoints(ctx, pts, { mode: paintMode, color: brushColor, mirror, model: armModel, touched });
+  };
+
+  const paintAt = (ctx: CanvasRenderingContext2D, x: number, y: number, touched?: Set<number>) => {
     if (x < 0 || x >= 64 || y < 0 || y >= 64) return;
-    const off = Math.floor(brushSize / 2);
-    if (tool === 'brush') {
-      ctx.fillStyle = brushColor;
-      ctx.fillRect(x - off, y - off, brushSize, brushSize);
-    } else if (tool === 'eraser') {
-      ctx.clearRect(x - off, y - off, brushSize, brushSize);
-    } else if (tool === 'picker') {
+    if (tool === 'picker') {
       const data = ctx.getImageData(x, y, 1, 1).data;
       if (data[3] > 0) {
         const hex = '#' + Array.from(data.slice(0, 3)).map(b => b.toString(16).padStart(2, '0')).join('');
         setBrushColor(hex);
       }
+      return;
     }
+    paintAll(ctx, [{ x, y }], touched);
   };
 
-  // Bresenham line so fast strokes don't leave gaps
-  const paintLine = (ctx: CanvasRenderingContext2D, a: Point, b: Point) => {
-    let { x, y } = a;
-    const dx = Math.abs(b.x - x), dy = -Math.abs(b.y - y);
-    const sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1;
-    let err = dx + dy;
-    for (;;) {
-      paintAt(ctx, x, y);
-      if (x === b.x && y === b.y) break;
-      const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; x += sx; }
-      if (e2 <= dx) { err += dx; y += sy; }
-    }
+  /** Line and box tools: redraw the shape from the stroke's start to `p` over the snapshot. */
+  const drawShape = (ctx: CanvasRenderingContext2D, start: Point, p: Point, snapshot: ImageData | null) => {
+    if (snapshot) ctx.putImageData(snapshot, 0, 0);
+    paintAll(ctx, (tool === 'line' ? linePoints : rectPoints)(start, p));
   };
 
   const startPinch = () => {
@@ -250,14 +246,18 @@ const PixelEditor: React.FC = () => {
     if (tool === 'fill') {
       if (p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64) {
         floodFill(ctx, p.x, p.y, brushColor);
+        const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+        if (m) floodFill(ctx, m.x, m.y, brushColor);
         updateDisplay();
         saveHistory();
       }
       return;
     }
 
-    stroke.current = { id: e.pointerId, last: p, snapshot: ctx.getImageData(0, 0, 64, 64) };
-    paintAt(ctx, p.x, p.y);
+    const s = { id: e.pointerId, start: p, last: p, snapshot: ctx.getImageData(0, 0, 64, 64), touched: new Set<number>() };
+    stroke.current = s;
+    if (isShape) drawShape(ctx, p, p, null);
+    else paintAt(ctx, p.x, p.y, s.touched);
     updateDisplay();
   };
 
@@ -295,7 +295,9 @@ const PixelEditor: React.FC = () => {
     const ctx = getCtx();
     const p = toPixel(e.clientX, e.clientY);
     if (!ctx || !p || (p.x === s.last.x && p.y === s.last.y)) return;
-    paintLine(ctx, s.last, p);
+    if (isShape) drawShape(ctx, s.start, p, s.snapshot);
+    // a line between move events so fast strokes don't leave gaps
+    else for (const q of linePoints(s.last, p)) paintAt(ctx, q.x, q.y, s.touched);
     s.last = p;
     updateDisplay();
   };

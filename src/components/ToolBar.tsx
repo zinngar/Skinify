@@ -1,15 +1,15 @@
 import React from 'react';
 import { useSkin } from '../context/SkinContext';
-import { TOOLS, exportSkin } from '../lib/tools';
+import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera } from 'lucide-react';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2 } from 'lucide-react';
 import { ColorPicker, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
 const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
-    loadSkin, canvasRef, clearCanvas, resetCamera
+    loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
 
@@ -32,7 +32,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
       .finally(() => URL.revokeObjectURL(url));
   };
 
-  const tools = TOOLS;
+  const tools = [...TOOLS, ...MORE_TOOLS];
 
   const palette = [
     '#ff0000', '#ff8800', '#ffff00', '#00ff00',
@@ -61,6 +61,33 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
               <span className="text-xs font-semibold">{t.label}</span>
             </button>
           ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMirror(!mirror)}
+            aria-pressed={mirror}
+            title="Paint the matching pixel on the other side of the body too"
+            className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              mirror ? 'bg-fuchsia-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+            }`}
+          >
+            <FlipHorizontal2 size={15} />
+            Mirror {mirror ? 'on' : 'off'}
+          </button>
+          <div className="flex p-0.5 rounded-lg bg-zinc-800" role="radiogroup" aria-label="Brush size">
+            {[1, 2, 3].map((n) => (
+              <button
+                key={n}
+                role="radio"
+                aria-checked={brushSize === n}
+                aria-label={`Brush size ${n}`}
+                onClick={() => setBrushSize(n)}
+                className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors ${brushSize === n ? 'bg-zinc-600' : 'hover:bg-zinc-700'}`}
+              >
+                <span className="bg-zinc-200 rounded-[1px]" style={{ width: 2 + n * 3, height: 2 + n * 3 }} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

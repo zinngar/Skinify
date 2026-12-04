@@ -8,7 +8,7 @@ const PART_LABELS: Record<MixPart, string> = { head: 'Head', body: 'Body', arms:
 
 /** Build a skin from parts of different random skins; locked parts keep what's on the canvas. */
 const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactNode }> = ({ wildToggle, lookSwitch }) => {
-  const { mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix } = useSkin();
+  const { mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix, matchTone, setMatchTone } = useSkin();
   const allLocked = mixLocks.length === MIX_PARTS.length;
 
   return (
@@ -82,6 +82,10 @@ const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactN
         </button>
         {wildToggle}
       </div>
+      <label className="flex items-center gap-2 text-[11px] text-zinc-400 cursor-pointer select-none" title="New people get the skin colour of the parts you keep, so a kept head matches its new hands">
+        <input type="checkbox" checked={matchTone} onChange={(e) => setMatchTone(e.target.checked)} className="accent-fuchsia-500 w-4 h-4" />
+        Match skin tone of kept parts
+      </label>
       <p className="-mt-1.5 text-[11px] text-zinc-500">
         Choose where each part comes from. Locked parts stay as they are on the canvas, including ones you drew or imported.
       </p>
