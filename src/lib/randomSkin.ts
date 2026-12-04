@@ -753,6 +753,21 @@ export function renderSkin(spec: SkinSpec): Uint8ClampedArray {
     }, false);
   }
 
+  // ----- Overlay: long hair draping down the back, in strands with ragged, tapered ends -----
+  if (hair.style === 'long') {
+    const [r, g, b] = hair.color;
+    const len = 5 + Math.floor(hash(r, g, b, 31) * 4); // 5..8 rows down the back
+    paintBox(OVERLAY_BOXES.jacket, ({ face: f, x, y }) => {
+      if (f === 'top') return y === 0 && x >= 1 && x <= 6 ? { c: hair.color, m: 'hair' } : null; // over the shoulders
+      if (f !== 'back') return null;
+      const m = x <= 3 ? x : 7 - x; // 0 = outer edge
+      const end = len - (m === 0 ? 2 : m === 1 ? 1 : 0) - (hash(x, r, g, 7) < 0.35 ? 1 : 0);
+      if (y >= end) return null;
+      const strand = x % 2 ? 0.9 : 1;
+      return { c: scale(hair.color, y === end - 1 ? strand * 0.8 : y === 0 ? strand * 0.92 : strand), m: 'hair' };
+    }, false);
+  }
+
   // ----- Overlay: beanie -----
   if (face.accessory === 'beanie') {
     const c = face.accessoryColor;
