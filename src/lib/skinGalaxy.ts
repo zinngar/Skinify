@@ -11,13 +11,13 @@ import {
 import { BOOT, H, LEATHER, at, cloth, flat, isSide, metal, mx, paintKit, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
-export type GalaxyKind = 'spaceKnight' | 'trooper' | 'bountyHunter' | 'starPilot' | 'scavenger' | 'smuggler';
+export type GalaxyKind = 'spaceKnight' | 'trooper' | 'bountyHunter' | 'clanWarrior' | 'starPilot' | 'scavenger' | 'smuggler';
 
-export const GALAXY_KINDS: GalaxyKind[] = ['spaceKnight', 'trooper', 'bountyHunter', 'starPilot', 'scavenger', 'smuggler'];
+export const GALAXY_KINDS: GalaxyKind[] = ['spaceKnight', 'trooper', 'bountyHunter', 'clanWarrior', 'starPilot', 'scavenger', 'smuggler'];
 export const isGalaxyKind = (k: string): k is GalaxyKind => (GALAXY_KINDS as string[]).includes(k);
 
 export const GALAXY_LABELS: Record<GalaxyKind, string> = {
-  spaceKnight: 'Laser knight', trooper: 'Armored trooper', bountyHunter: 'Bounty hunter',
+  spaceKnight: 'Laser knight', trooper: 'Armored trooper', bountyHunter: 'Bounty hunter', clanWarrior: 'Clan warrior',
   starPilot: 'Starfighter pilot', scavenger: 'Desert scavenger', smuggler: 'Space smuggler',
 };
 
@@ -25,6 +25,7 @@ export const GALAXY_VARIANTS: Record<GalaxyKind, Record<string, number>> = {
   spaceKnight: { light: 60, dark: 40 },
   trooper: { white: 30, black: 20, red: 15, sand: 15, forest: 10, grey: 10 },
   bountyHunter: { hunter: 1 },
+  clanWarrior: { tvisor: 40, slits: 20, lenses: 20, crest: 20 },
   starPilot: { pilot: 1 },
   scavenger: { scavenger: 1 },
   smuggler: { smuggler: 1 },
@@ -42,6 +43,11 @@ const TROOPER: Record<string, string> = { white: '#e8eaec', black: '#26282c', re
 const HUNTER_ARMOR = H('#5a6a4a', '#8a5a3a', '#4a5a6a', '#6a6a6a', '#7a6a3a', '#3a4a5a');
 const FLIGHT_SUITS = H('#e07020', '#3060b0', '#4a7a3a', '#7a7a80', '#b03030', '#c0a040');
 const STRIPES = H('#c8202a', '#2050c0', '#f0c020', '#1f8a3a', '#e07020', '#6a2aa8');
+/** Clan warrior armor: [plates, trim]. */
+const CLAN_ARMOR: [string, string][] = [
+  ['#9aa0a8', '#5a6068'], ['#6a7078', '#c8a040'], ['#8a3a2e', '#d8d0c0'], ['#2e6a6a', '#c8c8c0'], ['#3a4a6a', '#c88a30'],
+  ['#c8a040', '#3a3a3e'], ['#4a5a3a', '#a8a090'], ['#d8d4cc', '#8a2a2a'], ['#3a3a40', '#c83030'], ['#7a5a8a', '#d8c070'],
+];
 const SAND_WRAPS = H('#c8b08a', '#b89c74', '#d8c8a8', '#a89070', '#c0a888');
 const SCARVES = H('#8a3a2a', '#3a5a7a', '#6a6a3a', '#7a4a6a', '#c8a040');
 const VESTS = H('#1d1d22', '#3a2a1e', '#1e2638', '#4a3a2a', '#2a3a2a');
@@ -52,6 +58,11 @@ const TROUSERS = H('#2a3550', '#4a3a2a', '#2a2a30', '#3a4a5a');
 const other = (rng: Rng, list: RGB[], current: RGB) => {
   const rest = list.filter((c) => colorDistance(c, current) > 20);
   return pick(rng, rest.length ? rest : list);
+};
+
+const other2 = (rng: Rng, sets: [RGB, RGB][], current: RGB) => {
+  const rest = sets.filter(([a]) => colorDistance(a, current) > 20);
+  return pick(rng, rest.length ? rest : sets);
 };
 
 export function genGalaxyColors(rng: Rng, wild: boolean, c: CostumeSpec) {
@@ -80,6 +91,15 @@ export function genGalaxyColors(rng: Rng, wild: boolean, c: CostumeSpec) {
       c.accent = pick(rng, H('#6a5a40', '#4a3a2a', '#7a6a50')); // poncho / straps
       c.glow = pick(rng, H('#e03030', '#40c0f0', '#f0b020'));
       break;
+    case 'clanWarrior': {
+      const sets = CLAN_ARMOR.map(([a, b]) => [hex(a), hex(b)] as [RGB, RGB]);
+      const [plates, trim] = wild ? [randomHue(rng, 45, 45), randomHue(rng, 60, 60)] : other2(rng, sets, c.main);
+      c.main = plates;
+      c.accent = trim;
+      c.alt = pick(rng, H('#26262a', '#2e2a26', '#1e2228', '#3a3530'));
+      c.glow = pick(rng, H('#101014', '#0e1a22', '#1a1012'));
+      break;
+    }
     case 'starPilot':
       c.main = wild ? randomHue(rng, 70, 50) : other(rng, FLIGHT_SUITS, c.main);
       c.alt = pick(rng, H('#e8e8e4', '#d0d0cc', '#3a3a3e'));
@@ -106,7 +126,7 @@ export function genGalaxyColors(rng: Rng, wild: boolean, c: CostumeSpec) {
 // ---------------------------------------------------------------------------
 
 /** Kinds that cover the whole head (helmets), so hair and face don't show. */
-const HELMETED: GalaxyKind[] = ['trooper', 'bountyHunter'];
+const HELMETED: GalaxyKind[] = ['trooper', 'bountyHunter', 'clanWarrior'];
 
 export function adaptGalaxyHuman(rng: Rng, _wild: boolean, kind: GalaxyKind, h: HumanLike, parts: { skin?: boolean; hair?: boolean; face?: boolean; outfit?: boolean }) {
   if (parts.face) h.face.accessory = 'none';
@@ -122,7 +142,7 @@ export function adaptGalaxyHuman(rng: Rng, _wild: boolean, kind: GalaxyKind, h: 
 
 export function galaxyRerolls(c: CostumeSpec): ('skin' | 'hair' | 'face' | 'outfit' | 'colors')[] {
   switch (c.kind as GalaxyKind) {
-    case 'trooper': case 'bountyHunter': return ['outfit', 'colors'];
+    case 'trooper': case 'bountyHunter': case 'clanWarrior': return ['outfit', 'colors'];
     case 'starPilot': case 'scavenger': return ['skin', 'face', 'outfit', 'colors'];
     case 'spaceKnight': return c.flag2 ? ['skin', 'face', 'outfit', 'colors'] : ['skin', 'hair', 'face', 'outfit', 'colors'];
     default: return ['skin', 'hair', 'face', 'outfit', 'colors'];
@@ -266,6 +286,86 @@ export function paintGalaxyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLi
       if (c.flag) {
         // a weathered poncho over the shoulders
         paint(O.jacket, (p) => (p.face === 'bottom' ? null : p.face === 'top' || p.y <= 5 ? mot(O.jacket, p, accent, 0.08) : null), false);
+      }
+      break;
+    }
+
+    case 'clanWarrior': {
+      const trim = accent;
+      const visor = glow;
+      // polished plates with a highlight edge on the top rows
+      const plate = (b: Box, p: Px, col: RGB = main): Paint => {
+        const [x, y] = at(b, p);
+        return metal(p.face === 'top' ? scale(col, 1.08) : hash(x, y, sd) < 0.08 ? scale(col, 0.88) : col);
+      };
+      const suit = (b: Box, p: Px) => mot(b, p, alt, 0.05);
+      paint(B.head, (p) => {
+        if (p.face === 'front') {
+          const m = mx(p.x);
+          switch (c.variant) {
+            case 'tvisor':
+              if (p.y === 3 && m >= 1) return flat(visor); // brow bar of the T
+              if ((p.x === 3 || p.x === 4) && p.y >= 4 && p.y <= 6) return flat(visor); // the stem
+              if (p.y === 7 && (p.x === 2 || p.x === 5)) return metal(scale(main, 0.75)); // jaw vents
+              break;
+            case 'slits':
+              if (p.y === 3 && (m === 1 || m === 2)) return flat(visor); // eye slits
+              if ((p.x === 3 || p.x === 4) && p.y >= 5) return flat(visor); // open mouth gap
+              if ((p.x === 3 || p.x === 4) && p.y === 4) return metal(scale(main, 0.85)); // nose guard
+              break;
+            case 'lenses':
+              if (p.y >= 3 && p.y <= 4 && (m === 1 || m === 2)) return flat(p.y === 3 && m === 2 ? mix(visor, WHITE, 0.35) : visor); // round lenses
+              if (p.y === 6 && m >= 1 && m <= 3) return flat(p.x % 2 ? scale(main, 0.6) : visor); // grille
+              break;
+            case 'crest':
+              if (p.y === 3 || (p.y === 4 && m >= 1)) return flat(p.y === 3 && m === 3 ? mix(visor, WHITE, 0.25) : visor); // wide visor
+              if (p.y === 6 && (p.x === 3 || p.x === 4)) return metal(scale(main, 0.75));
+              break;
+          }
+          if (c.pattern === 2 && (p.x === 3 || p.x === 4) && p.y <= 2) return metal(trim); // painted stripe
+        }
+        if (c.pattern === 2 && p.face === 'top' && (p.x === 3 || p.x === 4)) return metal(trim);
+        if ((p.face === 'right' || p.face === 'left') && p.y >= 3 && p.y <= 5 && p.fd >= 3 && p.fd <= 5) return metal(scale(main, 0.8)); // ear caps
+        return plate(B.head, p);
+      });
+      paint(O.hat, (p) => {
+        if (c.variant === 'crest' && p.face !== 'bottom' && (p.x === 3 || p.x === 4) && (p.face === 'top' || ((p.face === 'front' || p.face === 'back') && p.y === 0))) return metal(trim); // crest ridge
+        if (c.pattern === 1 && p.face === 'left' && p.fd === 5 && p.y <= 3) return metal(p.y === 3 ? scale(trim, 0.8) : scale(main, 0.7)); // rangefinder
+        return null;
+      }, false);
+      paint(B.body, (p) => {
+        if (p.face === 'front') {
+          if (p.y >= 1 && p.y <= 4 && (p.x <= 2 || p.x >= 5) && p.x >= 1 && p.x <= 6) return plate(B.body, p); // chest plates
+          if (p.y >= 5 && p.y <= 7 && p.x >= 2 && p.x <= 5) return plate(B.body, p, p.y === 5 ? trim : main); // stomach plate
+          if (p.y === 8) return p.x === 1 || p.x === 6 ? cloth(scale(LEATHER, 1.2)) : cloth(LEATHER); // belt and pouches
+          if (p.y === 0 && p.x >= 2 && p.x <= 5) return metal(trim); // collar
+        }
+        if (p.face === 'back') {
+          if (c.flag && p.y >= 1 && p.y <= 7 && p.x >= 1 && p.x <= 6) {
+            // jetpack: two tanks and a middle section
+            if (p.x === 3 || p.x === 4) return metal(p.y === 1 ? trim : scale(main, 0.7));
+            return plate(B.body, p, p.y === 7 ? scale(main, 0.6) : main);
+          }
+          if (!c.flag && p.y >= 1 && p.y <= 5 && p.x >= 1 && p.x <= 6) return plate(B.body, p); // back plate
+        }
+        if (isSide(p) && p.y === 8) return cloth(LEATHER);
+        return suit(B.body, p);
+      });
+      for (const a of arms) paint(a, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return cloth(scale(alt, 0.75)); // gloves
+        if (p.face === 'top' || p.y <= 2) return plate(a, p, p.y === 2 && isSide(p) ? trim : main); // pauldrons
+        if (p.y >= 6) return plate(a, p, p.y === 6 && isSide(p) ? trim : main); // vambraces
+        return suit(a, p);
+      });
+      for (const l of legs) paint(l, (p) => {
+        if (p.face === 'bottom' || p.y >= 10) return cloth(p.y === 10 && isSide(p) ? scale(BOOT, 1.6) : BOOT);
+        if (p.face === 'front' && p.y >= 1 && p.y <= 3) return plate(l, p); // thigh plates
+        if (p.face === 'front' && p.y >= 6 && p.y <= 9) return plate(l, p, p.y === 6 ? trim : main); // shin guards
+        return suit(l, p);
+      });
+      if (c.flag2 && !c.flag) {
+        // a short cape off one shoulder
+        paint(O.jacket, (p) => (p.face === 'back' && p.x <= 4 ? cloth(p.x === 4 ? scale(trim, 0.8) : scale(trim, 0.9)) : p.face === 'top' && p.x <= 4 && p.y >= 2 ? cloth(trim) : null), false);
       }
       break;
     }
