@@ -4,6 +4,7 @@ import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
 import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight } from 'lucide-react';
 import RecolorPanel from './RecolorPanel';
+import PalettePanel from './PalettePanel';
 import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
 import { ColorPicker, ColorService, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
@@ -43,13 +44,6 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
 
   const tools = [...TOOLS, ...MORE_TOOLS];
 
-  const palette = [
-    '#ff0000', '#ff8800', '#ffff00', '#00ff00',
-    '#00ffff', '#0000ff', '#8800ff', '#ff00ff',
-    '#ffffff', '#888888', '#444444', '#000000',
-    '#f4cccc', '#fce5cd', '#fff2cc', '#d9ead3',
-    '#d0e0e3', '#cfe2f3', '#d9d2e9', '#ead1dc'
-  ];
 
   return (
     <div className={`flex flex-col gap-6 p-4 bg-zinc-900 overflow-y-auto ${className}`}>
@@ -156,20 +150,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
         )}
       </div>
 
-      <div className="space-y-4">
-        <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">Quick Palette</h3>
-        <div className="grid grid-cols-10 lg:grid-cols-8 gap-1.5">
-          {palette.map((c) => (
-            <button
-              key={c}
-              onClick={() => setBrushColor(c)}
-              className={`w-full aspect-square rounded-sm border border-zinc-800 hover:scale-110 transition-transform ${brushColor.toLowerCase() === c ? 'ring-2 ring-blue-400' : ''}`}
-              style={{ backgroundColor: c }}
-              title={c}
-            />
-          ))}
-        </div>
-      </div>
+      <PalettePanel />
 
       <div className="space-y-4">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">History & View</h3>
