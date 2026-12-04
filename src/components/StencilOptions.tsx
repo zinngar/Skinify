@@ -1,7 +1,7 @@
 import React from 'react';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Copy, FlipHorizontal2, Move, Trash2, X } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { PATTERNS, PATTERN_IDS, STAMPS, STAMP_IDS, type PatternId, type StampId } from '../lib/paintOps';
+import { PATTERNS, PATTERN_IDS, STAMPS, STAMP_IDS, flipRect, type PatternId, type StampId } from '../lib/paintOps';
 
 const STAMP_NAMES: Record<StampId, string> = {
   star: 'Star', heart: 'Heart', diamond: 'Diamond', circle: 'Circle', smile: 'Smile', bolt: 'Lightning', skull: 'Skull', flower: 'Flower', cross: 'Plus', note: 'Music note',
@@ -20,9 +20,52 @@ const Preview: React.FC<{ size: number; on: (x: number, y: number) => boolean; a
   </span>
 );
 
-/** Options for the stamp tool (which shape) and the pattern fill (which pattern, second colour). */
+/** Options for the select tool: move or copy, flip, clear. */
+const SelectOptions: React.FC = () => {
+  const { selection, setSelection, selectCopy, setSelectCopy, canvasRef, saveHistory, paintMask } = useSkin();
+  const edit = (fn: (px: Uint8ClampedArray) => void) => {
+    const ctx = canvasRef.current?.getContext('2d', { willReadFrequently: true });
+    if (!ctx || !selection) return;
+    const img = ctx.getImageData(0, 0, 64, 64);
+    const before = new Uint8ClampedArray(img.data);
+    fn(img.data);
+    // keep pixels the brush can't change (other layer, protected parts) as they were
+    if (paintMask) for (let i = 0; i < 64 * 64; i++) if (!paintMask[i]) img.data.set(before.subarray(i * 4, i * 4 + 4), i * 4);
+    ctx.putImageData(img, 0, 0);
+    saveHistory();
+  };
+  const seg = (on: boolean) => `flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md text-[11px] font-bold transition-colors ${on ? 'bg-zinc-700 text-white shadow' : 'text-zinc-500 hover:text-zinc-300'}`;
+  const act = 'flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-md bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-300 hover:text-white disabled:opacity-40 disabled:pointer-events-none';
+  return (
+    <div className="space-y-2">
+      <div className="flex p-0.5 rounded-lg bg-zinc-900 border border-zinc-800" role="radiogroup" aria-label="Dragging the selection">
+        <button role="radio" aria-checked={!selectCopy} onClick={() => setSelectCopy(false)} className={seg(!selectCopy)}><Move size={13} /> Move</button>
+        <button role="radio" aria-checked={selectCopy} onClick={() => setSelectCopy(true)} className={seg(selectCopy)}><Copy size={13} /> Copy</button>
+      </div>
+      <div className="flex gap-1.5">
+        <button disabled={!selection} onClick={() => edit((px) => flipRect(px, selection!))} className={act} title="Flip the selection left to right"><FlipHorizontal2 size={13} /> Flip</button>
+        <button
+          disabled={!selection}
+          onClick={() => edit((px) => { const r = selection!; for (let y = r.y; y < r.y + r.h; y++) px.fill(0, (y * 64 + r.x) * 4, (y * 64 + r.x + r.w) * 4); })}
+          className={act}
+          title="Make the selection transparent"
+        >
+          <Trash2 size={13} /> Clear
+        </button>
+        <button disabled={!selection} onClick={() => setSelection(null)} className={act} aria-label="Deselect" title="Deselect"><X size={13} /></button>
+      </div>
+      <p className="text-[10px] text-zinc-500 px-1">
+        {selection ? `${selection.w} × ${selection.h} selected. Drag inside it to ${selectCopy ? 'copy' : 'move'} it; tap outside to deselect.` : 'Drag a box on the texture to select an area.'}
+      </p>
+    </div>
+  );
+};
+
+/** Options for the stamp tool (which shape), the pattern fill (which pattern, second colour), selections and outlines. */
 const StencilOptions: React.FC = () => {
   const { tool, stamp, setStamp, pattern, setPattern, brushColor, brushColor2, setBrushColor, setBrushColor2 } = useSkin();
+  if (tool === 'select') return <SelectOptions />;
+  if (tool === 'outline') return <p className="text-[10px] text-zinc-500 px-1">Tap an area of one colour to darken its edge, like an outline. Mirror outlines the other side too.</p>;
   if (tool !== 'stamp' && tool !== 'pattern') return null;
   const cell = (active: boolean) => `p-1.5 rounded-md border transition-colors ${active ? 'border-blue-500 bg-blue-500/15' : 'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`;
 

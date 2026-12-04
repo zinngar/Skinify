@@ -5,7 +5,7 @@ import {
 } from 'skinview3d';
 import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { fillRegion, linePoints, mirrorPoint, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
+import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
 import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
 import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
@@ -202,6 +202,20 @@ const SkinViewer3D: React.FC = () => {
     if (tool === 'picker') {
       const d = ctx.getImageData(p.x, p.y, 1, 1).data;
       if (d[3]) setBrushColor('#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join(''));
+      return;
+    }
+    if (tool === 'select') return; // selections are made on the flat texture
+    if (tool === 'outline') {
+      if (s.changed) return; // one outline per tap
+      const img = ctx.getImageData(0, 0, 64, 64);
+      const region = fillRegion(img.data, p, paintMask, OUTLINE_TOLERANCE);
+      const m = mirror ? mirrorPoint(p.x, p.y, armModel) : null;
+      const other = m ? fillRegion(img.data, m, paintMask, OUTLINE_TOLERANCE) : [];
+      outlineRegion(img.data, region);
+      if (other.some((i) => !region.includes(i))) outlineRegion(img.data, other);
+      ctx.putImageData(img, 0, 0);
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
       return;
     }
     if (tool === 'stamp' || tool === 'pattern') {

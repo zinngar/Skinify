@@ -5,7 +5,7 @@
 import { BASE_BOXES, BASE_MASK, OVERLAY_BOXES, OVERLAY_MASK, FACES, box, faceRect, regionMask, type Box } from './skinCore.ts';
 import type { ArmModel } from './armModel.ts';
 
-export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten' | 'gradient' | 'noise' | 'stamp' | 'pattern';
+export type ToolId = 'brush' | 'eraser' | 'picker' | 'fill' | 'line' | 'rect' | 'darken' | 'lighten' | 'gradient' | 'noise' | 'stamp' | 'pattern' | 'select' | 'outline';
 export type Point = { x: number; y: number };
 /** Which layer the brush may paint: both, the inner (base) layer only, or the outer layer only. */
 export type LayerTarget = 'both' | 'inner' | 'outer';
@@ -156,12 +156,18 @@ export function paintPoints(ctx: CanvasRenderingContext2D, points: Point[], o: P
  * The pixels a gradient started at `p` fills: the connected area of p's colour, inside the skin
  * layout (and the mask, if any).
  */
-export function fillRegion(px: Uint8ClampedArray, p: Point, mask?: Uint8Array | null): number[] {
-  const at = (i: number) => (px[i * 4] << 24) | (px[i * 4 + 1] << 16) | (px[i * 4 + 2] << 8) | px[i * 4 + 3];
+export function fillRegion(px: Uint8ClampedArray, p: Point, mask?: Uint8Array | null, tolerance = 0): number[] {
   const start = p.y * 64 + p.x;
   const ok = (i: number) => (BASE_MASK[i] || OVERLAY_MASK[i]) && (!mask || mask[i]);
   if (!ok(start)) return [];
-  const target = at(start);
+  const t = start * 4;
+  // the same colour, or (with a tolerance) a close shade of it; never mixing see-through and solid
+  const same = (i: number) => {
+    const j = i * 4;
+    if ((px[j + 3] === 0) !== (px[t + 3] === 0)) return false;
+    const d = Math.abs(px[j] - px[t]) + Math.abs(px[j + 1] - px[t + 1]) + Math.abs(px[j + 2] - px[t + 2]) + Math.abs(px[j + 3] - px[t + 3]);
+    return d <= tolerance;
+  };
   const seen = new Uint8Array(64 * 64);
   const out: number[] = [];
   const stack = [start];
@@ -173,7 +179,7 @@ export function fillRegion(px: Uint8ClampedArray, p: Point, mask?: Uint8Array | 
     for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
       if (nx < 0 || nx >= 64 || ny < 0 || ny >= 64) continue;
       const j = ny * 64 + nx;
-      if (seen[j] || !ok(j) || at(j) !== target) continue;
+      if (seen[j] || !ok(j) || !same(j)) continue;
       seen[j] = 1;
       stack.push(j);
     }
@@ -285,4 +291,68 @@ export function copySide(px: Uint8ClampedArray, from: 'left' | 'right', model: A
     for (let k = 0; k < 4; k++) out[j * 4 + k] = px[i * 4 + k];
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Outlines and moving a selected area
+// ---------------------------------------------------------------------------
+
+/** How different a shade may be and still count as the same area when outlining (shaded skins vary a little per pixel). */
+export const OUTLINE_TOLERANCE = 60;
+
+/** Darken the edge of `region` (pixels next to a different colour or the edge of the area) so it reads as outlined. */
+export function outlineRegion(px: Uint8ClampedArray, region: number[], factor = 0.6) {
+  const inside = new Uint8Array(64 * 64);
+  for (const i of region) inside[i] = 1;
+  const edge = region.filter((i) => {
+    const x = i % 64, y = (i / 64) | 0;
+    return [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => nx < 0 || nx >= 64 || ny < 0 || ny >= 64 || !inside[ny * 64 + nx]);
+  });
+  // A region that is all edge (a thin line) would just turn dark: leave those alone
+  if (edge.length === region.length && region.length > 2) return 0;
+  for (const i of edge) for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(px[i * 4 + c] * factor);
+  return edge.length;
+}
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/** The rectangle between two corners (inclusive), clipped to the texture. */
+export const rectBetween = (a: Point, b: Point): Rect => {
+  const x0 = Math.max(0, Math.min(a.x, b.x)), y0 = Math.max(0, Math.min(a.y, b.y));
+  const x1 = Math.min(63, Math.max(a.x, b.x)), y1 = Math.min(63, Math.max(a.y, b.y));
+  return { x: x0, y: y0, w: Math.max(0, x1 - x0 + 1), h: Math.max(0, y1 - y0 + 1) };
+};
+
+export const inRect = (r: Rect, p: Point) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+
+/**
+ * Move (or copy) the pixels of `r` by (dx, dy) and return the new texture. Moved pixels leave
+ * transparency behind; pixels that land outside the texture, or outside the mask, are dropped.
+ */
+export function moveRect(src: Uint8ClampedArray, r: Rect, dx: number, dy: number, copy: boolean, mask?: Uint8Array | null): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(src);
+  if (!copy) {
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      const i = y * 64 + x;
+      if (!mask || mask[i]) out.fill(0, i * 4, i * 4 + 4);
+    }
+  }
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const tx = x + dx, ty = y + dy;
+    if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) continue;
+    const j = ty * 64 + tx;
+    if (mask && !mask[j]) continue;
+    const i = (y * 64 + x) * 4;
+    out.set(src.subarray(i, i + 4), j * 4);
+  }
+  return out;
+}
+
+/** Mirror the pixels inside `r` left to right. */
+export function flipRect(px: Uint8ClampedArray, r: Rect) {
+  const src = new Uint8ClampedArray(px);
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const from = (y * 64 + (r.x + r.w - 1 - (x - r.x))) * 4;
+    px.set(src.subarray(from, from + 4), (y * 64 + x) * 4);
+  }
 }

@@ -3,7 +3,7 @@ import type { FC, ReactNode, RefObject } from 'react';
 import type { GenderChoice, RerollPart, SkinSpec, Theme } from '../lib/randomSkin';
 import type { MixPart } from '../lib/mixSkin';
 import type { AddonId } from '../lib/addons';
-import { editMask, type BodyPart, type LayerTarget, type PatternId, type StampId, type ToolId } from '../lib/paintOps';
+import { editMask, type BodyPart, type LayerTarget, type PatternId, type Rect, type StampId, type ToolId } from '../lib/paintOps';
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
@@ -44,6 +44,11 @@ interface SkinContextType {
   brushColor2: string;
   setBrushColor2: (color: string) => void;
   /** The stamp tool's shape and the pattern fill's pattern. */
+  /** Select tool: the selected area, and whether dragging it copies instead of moving. */
+  selection: Rect | null;
+  setSelection: (r: Rect | null) => void;
+  selectCopy: boolean;
+  setSelectCopy: (c: boolean) => void;
   stamp: StampId;
   setStamp: (id: StampId) => void;
   pattern: PatternId;
@@ -132,6 +137,8 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [checkOpen, setCheckOpen] = useState(false);
   const [addonHistory, setAddonHistory] = useState<AddonEntry[]>([]);
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
+  const [selection, setSelection] = useState<Rect | null>(null);
+  const [selectCopy, setSelectCopy] = useState(false);
   const [stamp, setStamp] = useState<StampId>('star');
   const [pattern, setPattern] = useState<PatternId>('stripes');
   const [layer, setLayer] = useState<LayerTarget>('both');
@@ -210,6 +217,20 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       restore(next);
     }
   }, [restore]);
+
+  // Ctrl/⌘ + Z undoes, Ctrl/⌘ + Shift + Z or Ctrl + Y redoes (not while typing in a field)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
 
   const clearCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -424,7 +445,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
