@@ -142,7 +142,7 @@ const EMOJI: Record<string, string[]> = {
 };
 
 /** Rows of hair seen from behind, by hair style (for the backwards head). */
-const BACK_HAIR: Record<string, number> = { long: 8, bob: 6, ponytail: 8, braid: 8, short: 4, sidePart: 4, spiky: 4, buzz: 2, mohawk: 0, bald: 0 };
+const BACK_HAIR: Record<string, number> = { long: 8, bob: 6, ponytail: 8, braid: 8, pigtails: 8, bun: 6, curly: 7, dreads: 8, sideBraid: 8, short: 4, sidePart: 4, spiky: 4, buzz: 2, mohawk: 0, bald: 0 };
 
 export function paintFunnyCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike, seed: number) {
   const { main, alt, accent, glow } = c;
