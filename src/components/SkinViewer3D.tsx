@@ -141,7 +141,7 @@ const SkinViewer3D: React.FC = () => {
     // join nearby hits so quick strokes have no gaps (far apart means another face: just a dot)
     const near = s.last && Math.abs(s.last.x - p.x) <= 3 && Math.abs(s.last.y - p.y) <= 3;
     const points = near ? linePoints(s.last!, p) : [p];
-    const mode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
+    const mode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' || tool === 'noise' ? tool : 'brush';
     paintPoints(ctx, points, { mode, color: brushColor, mirror, model: armModel, touched: s.touched, mask: paintMask });
     s.last = p;
     s.changed = true;

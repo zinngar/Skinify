@@ -6,11 +6,11 @@ const MAX_ZOOM = 40;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z)));
 
 import { useSkin } from '../context/SkinContext';
-import { brushPoints, linePoints, mirrorPoint, paintPoints, rectPoints, type Point } from '../lib/paintOps';
+import { brushPoints, fillRegion, linePoints, mirrorPoint, paintGradient, paintPoints, rectPoints, type Point } from '../lib/paintOps';
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, tool, brushSize, mirror, armModel, paintMask,
+    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -25,7 +25,7 @@ const PixelEditor: React.FC = () => {
 
   // Pointer / gesture state (refs: they change on every move and must not re-render)
   const pointers = useRef<Map<number, Point>>(new Map());
-  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number> } | null>(null);
+  const stroke = useRef<{ id: number; start: Point; last: Point; snapshot: ImageData | null; touched: Set<number>; region?: number[] } | null>(null);
   const pinch = useRef<{ dist: number; zoom: number; mid: Point; scroll: Point } | null>(null);
   const pendingScroll = useRef<Point | null>(null);
 
@@ -184,7 +184,7 @@ const PixelEditor: React.FC = () => {
     hiddenCanvasRef.current?.getContext('2d', { willReadFrequently: true }) ?? null;
 
   const isShape = tool === 'line' || tool === 'rect';
-  const paintMode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' ? tool : 'brush';
+  const paintMode = tool === 'eraser' ? 'eraser' : tool === 'darken' || tool === 'lighten' || tool === 'noise' ? tool : 'brush';
 
   /** Paint the given pixels with the current tool, brush size and mirror setting. */
   const paintAll = (ctx: CanvasRenderingContext2D, points: Point[], touched?: Set<number>) => {
@@ -209,6 +209,14 @@ const PixelEditor: React.FC = () => {
   const drawShape = (ctx: CanvasRenderingContext2D, start: Point, p: Point, snapshot: ImageData | null) => {
     if (snapshot) ctx.putImageData(snapshot, 0, 0);
     paintAll(ctx, (tool === 'line' ? linePoints : rectPoints)(start, p));
+  };
+
+  /** Gradient tool: refill the area from the stroke's start towards `p`, over the snapshot. */
+  const drawGradient = (ctx: CanvasRenderingContext2D, s: { start: Point; snapshot: ImageData | null; region?: number[] }, p: Point) => {
+    if (!s.snapshot || !s.region?.length) return;
+    const img = new ImageData(new Uint8ClampedArray(s.snapshot.data), 64, 64);
+    paintGradient(img.data, s.region, s.start, p, brushColor, brushColor2);
+    ctx.putImageData(img, 0, 0);
   };
 
   const startPinch = () => {
@@ -268,9 +276,13 @@ const PixelEditor: React.FC = () => {
       return;
     }
 
-    const s = { id: e.pointerId, start: p, last: p, snapshot: ctx.getImageData(0, 0, 64, 64), touched: new Set<number>() };
+    const snapshot = ctx.getImageData(0, 0, 64, 64);
+    const inside = p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64;
+    const region = tool === 'gradient' && inside ? fillRegion(snapshot.data, p, paintMask) : undefined;
+    const s = { id: e.pointerId, start: p, last: p, snapshot, touched: new Set<number>(), region };
     stroke.current = s;
-    if (isShape) drawShape(ctx, p, p, null);
+    if (tool === 'gradient') drawGradient(ctx, s, p);
+    else if (isShape) drawShape(ctx, p, p, null);
     else paintAt(ctx, p.x, p.y, s.touched);
     updateDisplay();
   };
@@ -309,7 +321,8 @@ const PixelEditor: React.FC = () => {
     const ctx = getCtx();
     const p = toPixel(e.clientX, e.clientY);
     if (!ctx || !p || (p.x === s.last.x && p.y === s.last.y)) return;
-    if (isShape) drawShape(ctx, s.start, p, s.snapshot);
+    if (tool === 'gradient') drawGradient(ctx, s, p);
+    else if (isShape) drawShape(ctx, s.start, p, s.snapshot);
     // a line between move events so fast strokes don't leave gaps
     else for (const q of linePoints(s.last, p)) paintAt(ctx, q.x, q.y, s.touched);
     s.last = p;

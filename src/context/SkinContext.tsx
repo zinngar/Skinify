@@ -37,6 +37,9 @@ interface SkinContextType {
   /** Paint the matching pixel on the other side of the body too. */
   mirror: boolean;
   setMirror: (mirror: boolean) => void;
+  /** The gradient tool's end colour. */
+  brushColor2: string;
+  setBrushColor2: (color: string) => void;
   /** Which layer the brush paints, and body parts it must not touch. */
   layer: LayerTarget;
   setLayer: (layer: LayerTarget) => void;
@@ -106,6 +109,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor, setBrushColor] = useState<string>('#ffffff');
   const [tool, setTool] = useState<ToolId>('brush');
   const [mirror, setMirror] = useState(false);
+  const [brushColor2, setBrushColor2] = useState('#1d1d22');
   const [layer, setLayer] = useState<LayerTarget>('both');
   const [protectedParts, setProtectedParts] = useState<BodyPart[]>([]);
   const toggleProtected = useCallback((part: BodyPart) => {
@@ -363,7 +367,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, brushColor2, setBrushColor2, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,

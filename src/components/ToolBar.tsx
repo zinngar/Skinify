@@ -1,20 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
 import { loadImage, normalizeSkin } from '../lib/skin';
-import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield } from 'lucide-react';
+import { Undo, Redo, Download, Upload, Trash2, Camera, FlipHorizontal2, Shield, ArrowRight, ArrowLeftRight } from 'lucide-react';
 import RecolorPanel from './RecolorPanel';
 import { BODY_PARTS, type LayerTarget } from '../lib/paintOps';
-import { ColorPicker, useColor } from 'react-color-palette';
+import { ColorPicker, ColorService, useColor } from 'react-color-palette';
 import 'react-color-palette/css';
 
 const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
     tool, setTool, undo, redo, brushColor, setBrushColor,
     loadSkin, canvasRef, clearCanvas, resetCamera, mirror, setMirror, brushSize, setBrushSize,
-    layer, setLayer, protectedParts, toggleProtected
+    layer, setLayer, protectedParts, toggleProtected, brushColor2, setBrushColor2
   } = useSkin();
   const [color, setColor] = useColor(brushColor);
+  // follow brush colour changes made elsewhere (picker tool, palettes, gradient swap)
+  const [synced, setSynced] = useState(brushColor);
+  if (brushColor !== synced) {
+    setSynced(brushColor);
+    if (color.hex.slice(0, 7).toLowerCase() !== brushColor.toLowerCase()) setColor(ColorService.convert('hex', brushColor));
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleColorChange = (newColor: any) => {
@@ -65,6 +71,22 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
             </button>
           ))}
         </div>
+        {tool === 'gradient' && (
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-zinc-800/60 text-[11px] text-zinc-400">
+            <span className="w-6 h-6 rounded border border-zinc-600" style={{ backgroundColor: brushColor }} title="Start: the brush colour" />
+            <ArrowRight size={13} />
+            <span className="w-6 h-6 rounded border border-zinc-600" style={{ backgroundColor: brushColor2 }} title="End colour" />
+            <button onClick={() => setBrushColor2(brushColor)} className="px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-200">Set end</button>
+            <button
+              onClick={() => { const a = brushColor; setBrushColor(brushColor2); setBrushColor2(a); }}
+              className="px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 text-zinc-200"
+              aria-label="Swap gradient colours"
+            >
+              <ArrowLeftRight size={13} />
+            </button>
+          </div>
+        )}
+        {tool === 'gradient' && <p className="-mt-2 text-[10px] text-zinc-500 px-1">Drag across an area of one colour. "Set end" uses the current brush colour as the end.</p>}
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMirror(!mirror)}
@@ -140,12 +162,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
           {palette.map((c) => (
             <button
               key={c}
-              onClick={() => {
-                setBrushColor(c);
-                // We use any cast here to avoid complex color object construction for quick palette
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                setColor({ ...color, hex: c } as any);
-              }}
+              onClick={() => setBrushColor(c)}
               className={`w-full aspect-square rounded-sm border border-zinc-800 hover:scale-110 transition-transform ${brushColor.toLowerCase() === c ? 'ring-2 ring-blue-400' : ''}`}
               style={{ backgroundColor: c }}
               title={c}
