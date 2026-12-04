@@ -25,7 +25,7 @@ export const CAMO_VARIANTS: Record<CamoKind, Record<string, number>> = {
   armyCamo: { woodland: 25, desert: 18, snow: 14, urban: 14, digital: 15, jungle: 14 },
   ghillie: { forest: 40, desert: 20, snow: 20, swamp: 20 },
   bushDisguise: { leafy: 45, berries: 25, flowers: 30 },
-  blockCamo: { grass: 16, dirt: 8, stone: 14, cobblestone: 10, sand: 10, snow: 10, planks: 10, leaves: 10, deepslate: 6, netherrack: 6 },
+  blockCamo: { grass: 14, dirt: 7, stone: 12, cobblestone: 9, sand: 9, snow: 9, planks: 9, leaves: 9, deepslate: 5, netherrack: 5, ore: 10, bricks: 7, wool: 9, glass: 5 },
 };
 
 // ---------------------------------------------------------------------------
@@ -78,7 +78,16 @@ const BLOCKS: Record<string, Four> = {
   leaves: ['#3f7a26', '#2b5a1a', '#58962f', '#1a3410'],
   deepslate: ['#4d4d55', '#38383e', '#606068', '#2a2a2f'],
   netherrack: ['#7a2e2e', '#5a1e1e', '#944242', '#481414'],
+  // the fourth colour of ore is the ore itself (picked from ORES)
+  ore: ['#7f7f7f', '#696969', '#939393', '#5decf5'],
+  bricks: ['#966454', '#a0988c', '#7c4c3e', '#a8705c'],
+  wool: ['#e9ecec', '#c8cccc', '#ffffff', '#b8bcbc'],
+  glass: ['#c6e2ec', '#eef8fb', '#ffffff', '#a8c8d4'],
 };
+const ORES = H('#2a2a2a', '#d8af93', '#fcee4b', '#5decf5', '#d01010', '#17dd62', '#2a4fb8', '#c8784a');
+const WOOL = H('#e9ecec', '#f07613', '#bd44b3', '#3aafd9', '#f8c627', '#70b919', '#ed8dac', '#3e4447', '#8e8e86', '#158991', '#792aac', '#35399d', '#724728', '#546d1b', '#a12722', '#141519');
+/** Four shades of one colour, for wool and "match my build" disguises. */
+export const shadesOf = (c: RGB): RGB[] => [c, scale(c, 0.84), mix(c, WHITE, 0.14), scale(c, 0.72)];
 /** Tints for the colors re-roll: as is, darker, warmer, cooler, lighter. */
 const TINTS: ((c: RGB) => RGB)[] = [
   (c) => c, (c) => scale(c, 0.78), (c) => mix(c, hex('#c88a40'), 0.28), (c) => mix(c, hex('#6a8ac8'), 0.28), (c) => mix(c, WHITE, 0.25),
@@ -110,6 +119,21 @@ export function genCamoColors(rng: Rng, wild: boolean, c: CostumeSpec) {
       break;
     }
     case 'blockCamo': {
+      if (c.variant === 'ore') {
+        // stone with a different ore each time
+        [c.main, c.alt, c.accent] = BLOCKS.ore.slice(0, 3).map(hex);
+        c.glow = pick(rng, ORES.filter((o) => colorDistance(o, c.glow) > 12));
+        break;
+      }
+      if (c.variant === 'wool') {
+        setColors(c, shadesOf(pick(rng, WOOL.filter((w) => colorDistance(w, c.main) > 12))));
+        break;
+      }
+      if (c.variant === 'custom') {
+        // "match my build": a different tint of the chosen colour
+        setColors(c, shadesOf(pick(rng, TINTS.slice(1))(c.main)));
+        break;
+      }
       const base = (BLOCKS[c.variant] ?? BLOCKS.stone).map(hex);
       const tints = TINTS.map((t) => base.map(t));
       // a new disguise has the true block colors, so it matches the real block; re-rolls tint it
@@ -306,6 +330,36 @@ export function paintCamoCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
             const board = hash(band, x - p.x, sd) < 0.5 ? main : glow;
             return r < 0.15 ? scale(board, 0.9) : r < 0.25 ? accent : board;
           }
+          case 'ore': {
+            // clumps of ore in stone
+            const cell = hash(x >> 1, y >> 1, sd + 21);
+            if (cell < 0.2 && r < 0.75) return r < 0.25 ? scale(glow, 0.72) : glow;
+            return r < 0.25 ? alt : r < 0.38 ? accent : main;
+          }
+          case 'bricks': {
+            const band = Math.floor(p.y / 3);
+            const off = band % 2 ? 2 : 0;
+            if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return alt; // mortar
+            const brick = hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : glow;
+            return r < 0.15 ? accent : brick;
+          }
+          case 'wool':
+            return (p.x + p.y) % 4 === 0 && r < 0.6 ? alt : r < 0.18 ? alt : r < 0.3 ? accent : main;
+          case 'glass': {
+            if (p.x === 0 || p.y === 0 || p.x === p.w - 1 || p.y === p.h - 1) return alt; // frame
+            const d = p.x - p.y;
+            if ((d === 1 || d === 2) && p.y <= 3) return accent; // glint
+            return r < 0.06 ? glow : main;
+          }
+          case 'custom':
+            // "match my build": speckled, block-like or planks, by the outfit's pattern
+            if (c.pattern === 1) {
+              const band = Math.floor(p.y / 3), off = band % 2 ? 2 : 0;
+              if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return glow;
+              return hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : r < 0.5 ? accent : alt;
+            }
+            if (c.pattern === 2) return p.y % 4 === 3 ? glow : r < 0.18 ? alt : r < 0.26 ? accent : main;
+            return r < 0.25 ? alt : r < 0.38 ? accent : r < 0.44 ? glow : main;
           case 'deepslate':
             return p.y % 3 === 1 ? (r < 0.6 ? alt : glow) : r < 0.2 ? accent : main;
           case 'snow':

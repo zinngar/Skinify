@@ -45,7 +45,8 @@ const chip = (active: boolean) =>
   }`;
 
 const SkinRandomizer: React.FC = () => {
-  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode, skinData, keepHeadRollRest } = useSkin();
+  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode, skinData, keepHeadRollRest, camoFromColor, brushColor } = useSkin();
+  const [camoColor, setCamoColor] = useState<string | null>(null);
   // a head that was drawn or imported (not rolled here) can be kept while the rest is rolled
   const [headPainted, setHeadPainted] = useState(false);
   useEffect(() => {
@@ -186,6 +187,26 @@ const SkinRandomizer: React.FC = () => {
         <p className="-mt-1.5 text-[11px] text-emerald-400/90">
           {season === 'Holiday' ? '🎄' : season === 'Halloween' ? '🎃' : '🐰'} {season} season: surprises lean {season === 'Spring' ? 'springy' : 'festive'}.
         </p>
+      )}
+
+      {category.id === 'camo' && (
+        <div className="flex items-center gap-2 p-2 rounded-lg border border-zinc-800 bg-zinc-900/40">
+          <span className="text-[11px] text-zinc-400 shrink-0">Match my build</span>
+          <input
+            type="color"
+            value={camoColor ?? brushColor.slice(0, 7)}
+            onChange={(e) => setCamoColor(e.target.value)}
+            aria-label="Colour to blend in with"
+            title="Pick the main colour of your build (the brush colour to start with)"
+            className="w-8 h-8 rounded bg-transparent border border-zinc-700 cursor-pointer shrink-0"
+          />
+          <button
+            onClick={() => camoFromColor(camoColor ?? brushColor.slice(0, 7))}
+            className="flex-1 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
+          >
+            Camo in this colour
+          </button>
+        </div>
       )}
 
       {category.id !== 'mob' && lookSwitch}

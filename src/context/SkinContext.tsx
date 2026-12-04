@@ -79,6 +79,8 @@ interface SkinContextType {
   locks: RerollPart[];
   toggleLock: (part: RerollPart) => void;
   randomize: (part?: RerollPart) => Promise<void>;
+  /** "Match my build": a block disguise in one colour (hex). */
+  camoFromColor: (color: string) => Promise<void>;
   randomMode: RandomMode;
   setRandomMode: (mode: RandomMode) => void;
   /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
@@ -291,6 +293,17 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks((l) => l.filter((p) => available.includes(p)));
   }, [wildColors, randomSpec, loadPixels, remember, theme, locks, gender]);
 
+  const camoFromColor = useCallback(async (color: string) => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.customCamo(color);
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    setRandomSpec(spec);
+    remember('blockCamo');
+    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo' });
+    setLocks([]);
+  }, [loadPixels, remember]);
+
   /** Open a recent or favorite skin. It is no longer the randomizer's skin, so re-rolls start fresh. */
   const openSaved = useCallback(async (skin: SavedSkin) => {
     loadSkin(await loadImage(skin.data, false), skin.model);
@@ -380,7 +393,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
-      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
+      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
       resetCameraCount, resetCamera,

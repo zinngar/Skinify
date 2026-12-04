@@ -16,6 +16,7 @@ import {
 } from './skinCore.ts';
 export { makeRng, colorDistance, BASE_BOXES, OVERLAY_BOXES, faceRect, validateSkin };
 export type { RGB, Rng };
+import { shadesOf } from './skinCamo.ts';
 import {
   COSTUME_GROUPS, FANTASY_KINDS, SCIFI_KINDS, adaptHuman, costumeRerolls, genCostume, genCostumeColors, genCostumeStyle, paintCostume, renderRobot,
   type CostumeKind, type CostumeSpec,
@@ -1114,4 +1115,17 @@ export function createRandomSkin(opts: RandomOptions = {}) {
   }
   if (fallback) return fallback;
   throw new Error('Could not generate a valid skin');
+}
+
+/**
+ * "Match my build": a block disguise in one chosen colour (hex), with a random texture
+ * (speckled, block-like or planks).
+ */
+export function customCamo(color: string) {
+  const spec = generateSpec({ theme: 'blockCamo' });
+  const c = spec.costume!;
+  c.variant = 'custom';
+  const [main, alt, accent, glow] = shadesOf(hex(color));
+  Object.assign(c, { main, alt, accent, glow });
+  return { spec, pixels: renderSkin(spec) };
 }
