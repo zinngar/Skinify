@@ -129,14 +129,14 @@ export const faceRect = (b: Box, f: Face): [number, number, number, number] => {
 };
 
 
-export type Material = 'skin' | 'hair' | 'cloth' | 'denim' | 'metal' | 'flat';
+export type Material = 'skin' | 'hair' | 'cloth' | 'denim' | 'leather' | 'metal' | 'flat';
 export type Paint = { c: RGB; m: Material } | null;
 
 /** Per-pixel info handed to painters: `fd` is the distance from the front edge on side faces. */
 export interface Px { face: Face; x: number; y: number; w: number; h: number; fd: number }
 
 export const FACE_SHADE: Record<Face, number> = { front: 1, right: 0.94, left: 0.94, back: 0.9, top: 1.06, bottom: 0.82 };
-export const NOISE: Record<Material, number> = { skin: 0.03, hair: 0.07, cloth: 0.045, denim: 0.07, metal: 0.025, flat: 0 };
+export const NOISE: Record<Material, number> = { skin: 0.03, hair: 0.07, cloth: 0.045, denim: 0.07, leather: 0.035, metal: 0.025, flat: 0 };
 
 
 export const hash = (...n: number[]) => {
@@ -193,6 +193,40 @@ function drape(painter: (p: Px) => Paint, base: { c: RGB; m: Material }, f: Face
   return { ...base, c: scale(base.c, k) };
 }
 
+/**
+ * Leather and denim shading. Leather: stiff lit top edges, shadowed bottoms, creases across the
+ * face and the odd scuff. Denim: a diagonal twill, faded knees, a stitched side seam and back
+ * pocket, and shade at the hem and under the belt.
+ */
+function wear(painter: (p: Px) => Paint, base: { c: RGB; m: Material }, f: Face, x: number, y: number, w: number, h: number, fx: number, fy: number): Paint {
+  const same = (dy: number) => {
+    const ny = y + dy;
+    if (ny < 0 || ny >= h) return true;
+    const q = painter({ face: f, x, y: ny, w, h, fd: f === 'right' ? w - 1 - x : f === 'left' ? x : 0 });
+    return !!q && q.m === base.m;
+  };
+  const up = same(-1), down = same(1);
+  let k = 1.03 - 0.07 * (y / Math.max(1, h - 1));
+  if (base.m === 'leather') {
+    const crease = (row: number) => row > 0 && hash(fx, fy + row, 91) < 0.2;
+    if (!up) k *= 1.12;
+    else if (!down) k *= 0.8;
+    else if (crease(y)) k *= 0.86;
+    else if (crease(y + 1)) k *= 1.07; // the lit lip above a crease
+    if (hash(fx + x, fy + y, 5) < 0.05) k *= 1.15; // scuff
+  } else {
+    k *= (x + y) % 2 ? 0.96 : 1.02; // twill
+    const limb = h === 12 && w === 4;
+    if (limb && f === 'front' && y >= 4 && y <= 6 && (x === 1 || x === 2)) k *= y === 5 ? 1.22 : 1.12; // faded knees
+    if (!down) k *= 0.8;
+    else if (!up) k *= 0.9;
+    // gold thread: a dashed side seam and the top of a back pocket
+    const stitch = limb && (((f === 'right' || f === 'left') && x === 2 && y % 2 === 0 && down) || (f === 'back' && y === 2 && (x === 1 || x === 2)));
+    if (stitch) return { ...base, c: mix(scale(base.c, k), [208, 160, 80], 0.4) };
+  }
+  return { ...base, c: scale(base.c, k) };
+}
+
 /** Returns a function that paints every face of a box into `px` via a per-pixel painter. */
 export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint, gx: number, gy: number) => Paint): BoxPainter =>
   (b, painter, faceShading = true) => {
@@ -205,6 +239,7 @@ export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint,
           let p = painter({ face: f, x, y, w: fw, h: fh, fd });
           if (p && p.m === 'metal' && f !== 'top' && f !== 'bottom') p = bevel(painter, p, f, x, y, fw, fh);
           else if (p && p.m === 'cloth' && f !== 'top' && f !== 'bottom') p = drape(painter, p, f, x, y, fw, fh, fx, fy);
+          else if (p && (p.m === 'leather' || p.m === 'denim') && f !== 'top' && f !== 'bottom') p = wear(painter, p, f, x, y, fw, fh, fx, fy);
           if (post) p = post(p, fx + x, fy + y);
           if (!p) continue;
           let c = faceShading ? scale(p.c, FACE_SHADE[f]) : p.c;

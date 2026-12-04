@@ -9,7 +9,7 @@ import {
   colorDistance, hash, hex, mix, pick, scale,
   type Box, type BoxPainter, type Paint, type Px, type RGB, type Rng,
 } from './skinCore.ts';
-import { BOOT, H, at, cloth, flat, isSide, mx, randomHue } from './skinPaintKit.ts';
+import { BOOT, H, at, cloth, flat, isSide, leather, mx, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
 
 export type CamoKind = 'armyCamo' | 'ghillie' | 'bushDisguise' | 'blockCamo';
@@ -259,7 +259,7 @@ export function paintCamoCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
       paint(B.head, (p) => (p.face === 'front' && p.y >= 3 && p.y <= 6 && mx(p.x) === 0 ? { c: mix(h.skin, alt, 0.7), m: 'skin' } : null));
       paint(B.body, (p) => strand(B.body, p));
       for (const a of arms) paint(a, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(glove) : strand(a, p)));
-      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? cloth(BOOT) : strand(l, p)));
+      for (const l of legs) paint(l, (p) => (p.face === 'bottom' || p.y >= 10 ? leather(BOOT) : strand(l, p)));
       // shaggy strands on the outer layer, with gaps so the suit looks deep
       const shag = (b: Box, keep: number, face?: (p: Px) => boolean) => paint(b, (p) => {
         if (p.face === 'bottom') return null;
