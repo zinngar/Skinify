@@ -67,6 +67,7 @@ interface SkinContextType {
   isFavorite: boolean;
   toggleFavorite: () => void;
   removeFavorite: (id: string) => void;
+  renameFavorite: (id: string, name: string) => void;
   openSaved: (skin: SavedSkin) => void;
   randomSpec: SkinSpec | null;
   wildColors: boolean;
@@ -250,6 +251,8 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       : addTo(f, { id: newId(), data, model: armModelRef.current, kind: kindRef.current }, FAVORITES_MAX)));
   }, []);
   const removeFavorite = useCallback((id: string) => setFavorites((f) => f.filter((s) => s.id !== id)), []);
+  const renameFavorite = useCallback((id: string, name: string) =>
+    setFavorites((f) => f.map((s) => (s.id === id ? { ...s, name: name.trim().slice(0, 40) || undefined } : s))), []);
 
   const [randomSpec, setRandomSpec] = useState<SkinSpec | null>(null);
   const [wildColors, setWildColors] = useState(false);
@@ -376,7 +379,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, toggleFavorite, removeFavorite, openSaved,
+      recent, favorites, isFavorite, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize,
       randomMode, setRandomMode, addAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
