@@ -172,6 +172,27 @@ function bevel(painter: (p: Px) => Paint, base: { c: RGB; m: Material }, f: Face
   return { ...base, c: scale(base.c, k) };
 }
 
+/**
+ * Cloth shading for every skin, gentler than metal: soft vertical folds (a darker crease with a lit
+ * edge beside it), a little shade at hems and just under belts and collars, and a light sheen.
+ */
+function drape(painter: (p: Px) => Paint, base: { c: RGB; m: Material }, f: Face, x: number, y: number, w: number, h: number, fx: number, fy: number): Paint {
+  const clothAt = (dy: number) => {
+    const ny = y + dy;
+    if (ny < 0 || ny >= h) return true;
+    const q = painter({ face: f, x, y: ny, w, h, fd: f === 'right' ? w - 1 - x : f === 'left' ? x : 0 });
+    return !!q && q.m === 'cloth';
+  };
+  // folds sit in a few columns of each face, the same down the whole column
+  const fold = (cx: number) => cx > 0 && cx < w - 1 && h >= 8 && hash(fx + cx, fy, 77) < (w >= 8 ? 0.26 : 0.18);
+  let k = 1.03 - 0.07 * (y / Math.max(1, h - 1));
+  if (fold(x)) k *= y % 4 === 3 ? 0.94 : 0.89; // crease (broken now and then, so it isn't a stripe)
+  else if (fold(x - 1)) k *= 1.05; // lit edge of the fold
+  if (!clothAt(1)) k *= 0.88; // hem
+  else if (!clothAt(-1)) k *= 0.93; // under a belt or collar
+  return { ...base, c: scale(base.c, k) };
+}
+
 /** Returns a function that paints every face of a box into `px` via a per-pixel painter. */
 export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint, gx: number, gy: number) => Paint): BoxPainter =>
   (b, painter, faceShading = true) => {
@@ -183,6 +204,7 @@ export const createPainter = (px: Uint8ClampedArray, rng: Rng, post?: (p: Paint,
           const fd = f === 'right' ? fw - 1 - x : f === 'left' ? x : 0;
           let p = painter({ face: f, x, y, w: fw, h: fh, fd });
           if (p && p.m === 'metal' && f !== 'top' && f !== 'bottom') p = bevel(painter, p, f, x, y, fw, fh);
+          else if (p && p.m === 'cloth' && f !== 'top' && f !== 'bottom') p = drape(painter, p, f, x, y, fw, fh, fx, fy);
           if (post) p = post(p, fx + x, fy + y);
           if (!p) continue;
           let c = faceShading ? scale(p.c, FACE_SHADE[f]) : p.c;
