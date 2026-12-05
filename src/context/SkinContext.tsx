@@ -396,14 +396,26 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     // the generators paint classic arms, so mix in classic and convert back
     const model = armModelRef.current;
     const current = gen.convertArms(ctx.getImageData(0, 0, 64, 64).data, model, 'classic');
-    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes, parts, locked, wild: wildColors, gender, matchTone, together });
+    // parts that come from a saved skin ("saved:<id>"): load those skins, in classic arms
+    const sources: Record<string, Uint8ClampedArray> = {};
+    for (const t of new Set(parts.map((p) => themes[p]).filter((t) => t.startsWith('saved:')))) {
+      const fav = favorites.find((f) => `saved:${f.id}` === t);
+      if (!fav) continue;
+      const img = await loadImage(fav.data, false);
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const cx = c.getContext('2d')!;
+      cx.drawImage(img, 0, 0);
+      sources[t] = gen.convertArms(cx.getImageData(0, 0, 64, 64).data, fav.model, 'classic');
+    }
+    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes, parts, locked, wild: wildColors, gender, matchTone, together, sources });
     loadPixels(gen.convertArms(pixels, 'classic', model), model);
     remember(null);
     setMixKinds(kinds);
     // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
-  }, [mixKinds, mixThemes, wildColors, gender, matchTone, loadPixels, remember]);
+  }, [mixKinds, mixThemes, wildColors, gender, matchTone, loadPixels, remember, favorites]);
 
   /** Re-roll one part, or every unlocked part. */
   const mix = useCallback(async (part?: MixPart) => {

@@ -115,6 +115,8 @@ export function mixParts(opts: {
   matchTone?: boolean;
   /** Take parts that come from the same theme from one roll, so they match (one outfit). */
   together?: boolean;
+  /** Skins to take parts from as they are, by theme ("saved:<id>" for the user's saved skins). */
+  sources?: Record<string, Uint8ClampedArray>;
 }): MixResult {
   const pixels = new Uint8ClampedArray(opts.current);
   const kinds = { ...opts.kinds };
@@ -130,6 +132,12 @@ export function mixParts(opts: {
   const shared = new Map<Theme, ReturnType<typeof createRandomSkin>>();
   for (const part of parts) {
     const theme = opts.themes[part];
+    const source = opts.sources?.[theme];
+    if (source) {
+      copyPart(pixels, source, part);
+      kinds[part] = theme;
+      continue;
+    }
     const o = { theme, wild: opts.wild, gender: opts.gender, skinTone };
     // Feet rolled with the legs from the same theme come from the same skin, so trousers reach the shoes
     const withLegs = part === 'feet' && parts.includes('legs') && opts.themes.legs === theme;
