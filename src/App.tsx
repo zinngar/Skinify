@@ -156,7 +156,7 @@ function MobileLayout() {
                   <Library />
                 </div>
               )}
-              {sheet === 'refs' && <ReferenceManager />}
+              {sheet === 'refs' && <ReferenceManager onStartMove={() => setSheet(null)} />}
               {sheet === 'search' && <SkinSearch />}
             </div>
           </div>

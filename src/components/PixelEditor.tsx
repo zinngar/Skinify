@@ -16,8 +16,11 @@ const PixelEditor: React.FC = () => {
     brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask, stamp, pattern, text, selection, setSelection, selectCopy,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
-    references, templateVisible, templateOpacity
+    references, setReferences, movingRef, setMovingRef, templateVisible, templateOpacity
   } = useSkin();
+  const moving = references.find((r) => r.id === movingRef && r.visible) ?? null;
+  /** Dragging a reference: where the pointer started and where the picture was then. */
+  const refDrag = useRef<{ id: number; cx: number; cy: number; x: number; y: number } | null>(null);
 
   const displayCanvasRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -34,7 +37,8 @@ const PixelEditor: React.FC = () => {
 
   // Cache for loaded images
   const imageCache = useRef<Map<string, HTMLImageElement>>(new Map());
-  const [, forceUpdate] = useState({});
+  // bumped when a picture finishes loading, so the canvas redraws with it
+  const [imagesLoaded, setImagesLoaded] = useState(0);
 
   // Template image
   const templateImgRef = useRef<HTMLImageElement | null>(null);
@@ -44,7 +48,7 @@ const PixelEditor: React.FC = () => {
     img.src = `${import.meta.env.BASE_URL}skin-template.png`;
     img.onload = () => {
       templateImgRef.current = img;
-      forceUpdate({});
+      setImagesLoaded((n) => n + 1);
     };
     img.onerror = () => {
         // Fallback or just log
@@ -60,7 +64,7 @@ const PixelEditor: React.FC = () => {
         img.src = ref.url;
         img.onload = () => {
           imageCache.current.set(ref.url, img);
-          forceUpdate({});
+          setImagesLoaded((n) => n + 1);
         };
       }
     });
@@ -100,23 +104,27 @@ const PixelEditor: React.FC = () => {
       ctx.globalAlpha = 1.0;
     }
 
-    // Draw Reference Items
-    references.forEach(ref => {
-      if (ref.visible) {
-        const img = imageCache.current.get(ref.url);
-        if (img && img.complete && img.width > 0) {
-          ctx.globalAlpha = ref.opacity;
-          const drawW = size * ref.scale;
-          const drawH = (img.height / img.width) * drawW;
-          ctx.drawImage(img, ref.x * px, ref.y * px, drawW, drawH);
-          ctx.globalAlpha = 1.0;
-        }
+    const drawRefs = (onTop: boolean) => references.forEach(ref => {
+      if (!ref.visible || (ref.onTop ?? true) !== onTop) return;
+      const img = imageCache.current.get(ref.url);
+      if (img && img.complete && img.width > 0) {
+        ctx.globalAlpha = ref.opacity;
+        const drawW = size * ref.scale;
+        const drawH = (img.height / img.width) * drawW;
+        ctx.drawImage(img, ref.x * px, ref.y * px, drawW, drawH);
+        ctx.globalAlpha = 1.0;
       }
     });
+
+    // References behind the skin show through its empty pixels only
+    drawRefs(false);
 
     // Draw actual skin
     ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, size, size);
     if (veil) ctx.drawImage(veil, 0, 0, 64, 64, 0, 0, size, size);
+
+    // References on top, see-through, for tracing over
+    drawRefs(true);
 
     if (showGrid && px >= 3) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
@@ -150,7 +158,7 @@ const PixelEditor: React.FC = () => {
   // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
     updateDisplay();
-  }, [updateDisplay, backingSize, skinData]);
+  }, [updateDisplay, backingSize, skinData, imagesLoaded]);
 
   // Fit the skin to the available space on first layout
   const fitToScreen = useCallback(() => {
@@ -276,6 +284,12 @@ const PixelEditor: React.FC = () => {
     }
     if (pointers.current.size > 1 || e.target !== displayCanvasRef.current) return;
 
+    if (moving) {
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      refDrag.current = { id: e.pointerId, cx: e.clientX, cy: e.clientY, x: moving.x, y: moving.y };
+      return;
+    }
+
     const ctx = getCtx();
     const p = toPixel(e.clientX, e.clientY);
     if (!ctx || !p) return;
@@ -383,6 +397,15 @@ const PixelEditor: React.FC = () => {
       return;
     }
 
+    const d = refDrag.current;
+    if (d && d.id === e.pointerId && moving) {
+      // whole skin pixels, so the X and Y boxes stay tidy
+      const x = d.x + Math.round((e.clientX - d.cx) / zoom);
+      const y = d.y + Math.round((e.clientY - d.cy) / zoom);
+      if (x !== moving.x || y !== moving.y) setReferences((refs) => refs.map((r) => (r.id === moving.id ? { ...r, x, y } : r)));
+      return;
+    }
+
     const s = stroke.current;
     if (!s || s.id !== e.pointerId) return;
     const ctx = getCtx();
@@ -410,6 +433,10 @@ const PixelEditor: React.FC = () => {
 
   const handlePointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
+    if (refDrag.current?.id === e.pointerId) {
+      refDrag.current = null;
+      return;
+    }
     if (pinch.current) {
       if (pointers.current.size < 2) pinch.current = null;
       return;
@@ -513,6 +540,12 @@ const PixelEditor: React.FC = () => {
         </button>
       </div>
 
+      {moving && (
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-600/90 text-white text-xs">
+          <span className="truncate">Drag on the canvas to move <b>{moving.name}</b>. Painting is paused.</span>
+          <button onClick={() => setMovingRef(null)} className="ml-auto shrink-0 px-2.5 py-1 rounded-md bg-white text-blue-700 font-bold">Done</button>
+        </div>
+      )}
       <div
         ref={scrollRef}
         className="flex flex-1 min-h-0 w-full overflow-auto touch-none select-none"
@@ -530,7 +563,7 @@ const PixelEditor: React.FC = () => {
             ref={displayCanvasRef}
             width={backingSize}
             height={backingSize}
-            className="pixel-canvas block cursor-crosshair touch-none"
+            className={`pixel-canvas block touch-none ${moving ? 'cursor-move' : 'cursor-crosshair'}`}
             style={{ width: 64 * zoom, height: 64 * zoom }}
           />
         </div>
