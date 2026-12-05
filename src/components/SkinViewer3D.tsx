@@ -6,8 +6,8 @@ import {
 import { CanvasTexture, MOUSE, NearestFilter, Raycaster, SRGBColorSpace, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
 import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, textPoints, type Point } from '../lib/paintOps';
-import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
-import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
+import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2, Camera } from 'lucide-react';
+import { CheerAnimation, CustomPose, DEFAULT_POSE, DanceAnimation, SitAnimation, SwingAnimation, type PoseAngles } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
 import { wearArmour } from '../lib/armour';
 import { SCENES, SCENE_IDS, sceneCanvas, type SceneId } from '../lib/scenes';
@@ -26,6 +26,18 @@ const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[]
   { id: 'cheer', label: 'Cheer', make: () => new CheerAnimation() },
   { id: 'sit', label: 'Sit', make: () => new SitAnimation() },
   { id: 'still', label: 'Still', make: () => null },
+  { id: 'custom', label: 'My pose', make: () => null }, // made in the component (it reads the sliders)
+];
+
+const POSE_SLIDERS: { key: keyof PoseAngles; label: string; min: number; max: number }[] = [
+  { key: 'headTurn', label: 'Head turn', min: -80, max: 80 },
+  { key: 'headTilt', label: 'Head tilt', min: -40, max: 40 },
+  { key: 'rightArm', label: 'Right arm', min: -60, max: 180 },
+  { key: 'leftArm', label: 'Left arm', min: -60, max: 180 },
+  { key: 'armSpread', label: 'Arms out', min: 0, max: 90 },
+  { key: 'rightLeg', label: 'Right leg', min: -60, max: 90 },
+  { key: 'leftLeg', label: 'Left leg', min: -60, max: 90 },
+  { key: 'turn', label: 'Body turn', min: -180, max: 180 },
 ];
 
 const SkinViewer3D: React.FC = () => {
@@ -42,6 +54,9 @@ const SkinViewer3D: React.FC = () => {
   const [recording, setRecording] = useState(false);
   const [scene, setScene] = useState<SceneId>('none');
   const [nameTag, setNameTag] = useState('');
+  const [angles, setAngles] = useState<PoseAngles>(DEFAULT_POSE);
+  const anglesRef = useRef<PoseAngles>(DEFAULT_POSE);
+  const [shooting, setShooting] = useState(false);
   const swatches = useMemo(() => Object.fromEntries(SCENE_IDS.map((id) => [id, sceneCanvas(id).toDataURL()])), []);
   const stroke = useRef<{ id: number; last: Point | null; touched: Set<number>; changed: boolean } | null>(null);
   const pointers = useRef(new Set<number>());
@@ -143,6 +158,37 @@ const SkinViewer3D: React.FC = () => {
     if (viewer.zoom !== z) viewer.zoom = z;
   }, [nameTag]);
 
+  useEffect(() => {
+    anglesRef.current = angles;
+  }, [angles]);
+
+  /** Saves a sharp still picture of the preview as it is now: three times the size on screen (at most 1500 px wide). */
+  const savePhoto = async () => {
+    const viewer = viewerRef.current;
+    if (!viewer || shooting) return;
+    setShooting(true);
+    await new Promise((r) => setTimeout(r, 30));
+    const { width, height } = viewer;
+    const k = Math.max(1, Math.min(3, 1500 / width));
+    const wasPaused = viewer.renderPaused;
+    viewer.renderPaused = true;
+    let url = '';
+    try {
+      viewer.setSize(Math.round(width * k), Math.round(height * k));
+      viewer.render();
+      url = viewer.canvas.toDataURL('image/png');
+    } finally {
+      viewer.setSize(width, height);
+      viewer.renderPaused = wasPaused;
+      viewer.render();
+    }
+    const a = document.createElement('a');
+    a.download = 'skin-photo.png';
+    a.href = url;
+    a.click();
+    setShooting(false);
+  };
+
   /** Saves one full turn of the model, in the current pose, as a looping GIF. */
   const saveGif = async () => {
     const viewer = viewerRef.current;
@@ -184,7 +230,7 @@ const SkinViewer3D: React.FC = () => {
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    viewer.animation = POSES.find((p) => p.id === pose)?.make() ?? null;
+    viewer.animation = pose === 'custom' ? new CustomPose(anglesRef) : POSES.find((p) => p.id === pose)?.make() ?? null;
   }, [pose]);
 
   // Paint mode: the left button / one finger paints; right-drag or two fingers turn the model.
@@ -197,7 +243,9 @@ const SkinViewer3D: React.FC = () => {
     c.mouseButtons.RIGHT = painting ? MOUSE.ROTATE : MOUSE.PAN;
     c.touches.ONE = painting ? (-1 as TOUCH) : TOUCH.ROTATE;
     c.touches.TWO = painting ? TOUCH.DOLLY_ROTATE : TOUCH.DOLLY_PAN;
-    viewer.autoRotate = spinning && !painting;
+    // a custom pose holds still and faces front, so the turn slider decides the angle
+    viewer.autoRotate = spinning && !painting && pose !== 'custom';
+    if (pose === 'custom') viewer.playerWrapper.rotation.y = 0;
     if (viewer.animation) viewer.animation.paused = painting;
   }, [painting, spinning, pose]);
 
@@ -354,6 +402,15 @@ const SkinViewer3D: React.FC = () => {
       </div>
       <div className="absolute top-2 right-[3.25rem] lg:right-10 flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
         <button
+          onClick={savePhoto}
+          disabled={shooting}
+          className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
+          title="Save a picture"
+          aria-label="Save a picture"
+        >
+          {shooting ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+        </button>
+        <button
           onClick={saveGif}
           disabled={recording}
           className="p-2.5 lg:p-1.5 bg-zinc-800/80 hover:bg-zinc-700 rounded text-zinc-400 hover:text-white transition-colors"
@@ -401,6 +458,24 @@ const SkinViewer3D: React.FC = () => {
           </button>
         ))}
       </div>
+      {pose === 'custom' && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-2.5 pb-2">
+          {POSE_SLIDERS.map((sl) => (
+            <label key={sl.key} className="flex flex-col text-[10px] text-zinc-400">
+              <span className="flex justify-between"><span>{sl.label}</span><span className="tabular-nums text-zinc-500">{angles[sl.key]}°</span></span>
+              <input
+                type="range"
+                min={sl.min}
+                max={sl.max}
+                value={angles[sl.key]}
+                onChange={(e) => setAngles((a) => ({ ...a, [sl.key]: +e.target.value }))}
+                className="w-full accent-blue-500"
+              />
+            </label>
+          ))}
+          <button onClick={() => setAngles(DEFAULT_POSE)} className="col-span-2 mt-1 py-1 rounded-md bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-300 hover:text-white">Reset pose</button>
+        </div>
+      )}
       <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
         <div className="flex gap-1 overflow-x-auto" role="radiogroup" aria-label="Background">
           {SCENE_IDS.map((id) => (

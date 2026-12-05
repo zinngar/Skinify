@@ -1279,3 +1279,35 @@ export function customCamo(color: string) {
   Object.assign(c, { main, alt, accent, glow });
   return { spec, pixels: renderSkin(spec) };
 }
+
+// ---------------------------------------------------------------------------
+// Skin of the day: the same skin for everyone on a given date
+// ---------------------------------------------------------------------------
+
+/** A number from a date key ("2026-12-05"), the same everywhere. */
+const daySeed = (day: string) => {
+  let h = 2166136261;
+  for (const ch of day) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+};
+
+/** The theme of the day: people, mobs and every costume family take turns at random. */
+export const dailyTheme = (day: string): Theme => {
+  const pool: Theme[] = ['human', 'mob', ...COSTUME_GROUPS.map((g) => g.id)];
+  return pool[daySeed(day) % pool.length];
+};
+
+/** The skin of the day (a good-looking roll of the day's theme, from the day's seed). */
+export function dailySkin(day: string) {
+  const theme = dailyTheme(day);
+  const base = daySeed(day + ':skin');
+  let first: { spec: SkinSpec; pixels: Uint8ClampedArray } | null = null;
+  for (let i = 0; i < 24; i++) {
+    const spec = generateSpec({ theme, seed: (base + i * 7919) >>> 0, month: 0 });
+    const pixels = renderSkin(spec);
+    if (validateSkin(pixels).length) continue;
+    first ??= { spec, pixels };
+    if (!qualityProblems(spec).length) return { theme, spec, pixels };
+  }
+  return { theme, ...(first ?? (() => { const spec = generateSpec({ theme }); return { spec, pixels: renderSkin(spec) }; })()) };
+}

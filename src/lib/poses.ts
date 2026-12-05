@@ -81,3 +81,36 @@ export class SitAnimation extends PlayerAnimation {
     player.cape.rotation.x = 0.05;
   }
 }
+
+/** Joint angles (degrees) for a pose you set with sliders. */
+export interface PoseAngles {
+  headTurn: number; headTilt: number;
+  rightArm: number; leftArm: number; armSpread: number;
+  rightLeg: number; leftLeg: number;
+  turn: number;
+}
+export const DEFAULT_POSE: PoseAngles = { headTurn: 0, headTilt: 0, rightArm: 0, leftArm: 0, armSpread: 0, rightLeg: 0, leftLeg: 0, turn: 0 };
+
+/** Holds whatever angles `angles` has (read every frame, so sliders apply at once). */
+export class CustomPose extends PlayerAnimation {
+  private angles: { current: PoseAngles };
+  constructor(angles: { current: PoseAngles }) {
+    super();
+    this.angles = angles;
+  }
+  protected animate(player: PlayerObject): void {
+    const a = this.angles.current;
+    const r = Math.PI / 180;
+    const s = player.skin;
+    s.head.rotation.y = a.headTurn * r;
+    s.head.rotation.x = -a.headTilt * r;
+    // positive = forward/up
+    s.rightArm.rotation.x = -a.rightArm * r;
+    s.leftArm.rotation.x = -a.leftArm * r;
+    s.rightArm.rotation.z = -a.armSpread * r;
+    s.leftArm.rotation.z = a.armSpread * r;
+    s.rightLeg.rotation.x = -a.rightLeg * r;
+    s.leftLeg.rotation.x = -a.leftLeg * r;
+    player.rotation.y = a.turn * r; // the whole model (arms aren't attached to the body)
+  }
+}

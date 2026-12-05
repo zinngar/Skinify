@@ -68,6 +68,10 @@ interface SkinContextType {
   setBrushSize: (size: number) => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   undo: () => void;
+  /** Every saved step, oldest first (undone steps after `at`), as PNG data URLs. */
+  timeline: { steps: string[]; at: number };
+  /** Go straight to step `i` of the timeline (the steps after it can still be redone). */
+  jumpTo: (i: number) => void;
   redo: () => void;
   saveHistory: () => void;
   clearCanvas: () => void;
@@ -126,6 +130,8 @@ interface SkinContextType {
   setMatchTone: (match: boolean) => void;
   /** Keep the head on the canvas and roll a new body, arms and legs. */
   keepHeadRollRest: () => Promise<void>;
+  /** Open the skin of the day for `day` ("YYYY-MM-DD"). */
+  openDaily: (day: string) => Promise<void>;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -170,6 +176,11 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const historyRef = useRef<Snapshot[]>([]);
   const redoRef = useRef<Snapshot[]>([]);
+  const [timeline, setTimeline] = useState<{ steps: string[]; at: number }>({ steps: [], at: -1 });
+  const syncTimeline = useCallback(() => {
+    const steps = [...historyRef.current, ...[...redoRef.current].reverse()].map((s) => s.d);
+    setTimeline({ steps, at: historyRef.current.length - 1 });
+  }, []);
   const [armModel, setArmModelState] = useState<ArmModel>('classic');
   const armModelRef = useRef<ArmModel>('classic');
   const applyModel = (m: ArmModel) => { armModelRef.current = m; setArmModelState(m); };
@@ -185,9 +196,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
         const initialData = canvas.toDataURL();
         setSkinData(initialData);
         historyRef.current = [{ d: initialData, m: armModelRef.current }];
+        syncTimeline();
       }
     }
-  }, [skinData]);
+  }, [skinData, syncTimeline]);
 
   const saveHistory = useCallback(() => {
     if (canvasRef.current) {
@@ -199,9 +211,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
         if (historyRef.current.length > 50) historyRef.current.shift();
         redoRef.current = [];
         setSkinData(d);
+        syncTimeline();
       }
     }
-  }, []);
+  }, [syncTimeline]);
 
   const restore = useCallback((snap: Snapshot) => {
     applyModel(snap.m);
@@ -221,16 +234,27 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (historyRef.current.length > 1) {
       redoRef.current.push(historyRef.current.pop()!);
       restore(historyRef.current[historyRef.current.length - 1]);
+      syncTimeline();
     }
-  }, [restore]);
+  }, [restore, syncTimeline]);
 
   const redo = useCallback(() => {
     if (redoRef.current.length > 0) {
       const next = redoRef.current.pop()!;
       historyRef.current.push(next);
       restore(next);
+      syncTimeline();
     }
-  }, [restore]);
+  }, [restore, syncTimeline]);
+
+  const jumpTo = useCallback((i: number) => {
+    const all = [...historyRef.current, ...[...redoRef.current].reverse()];
+    if (i < 0 || i >= all.length || i === historyRef.current.length - 1) return;
+    historyRef.current = all.slice(0, i + 1);
+    redoRef.current = all.slice(i + 1).reverse();
+    restore(all[i]);
+    syncTimeline();
+  }, [restore, syncTimeline]);
 
   // Ctrl/⌘ + Z undoes, Ctrl/⌘ + Shift + Z or Ctrl + Y redoes (not while typing in a field)
   useEffect(() => {
@@ -349,6 +373,18 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks((l) => l.filter((p) => available.includes(p)));
   }, [wildColors, randomSpec, loadPixels, remember, theme, locks, gender]);
 
+  const openDaily = useCallback(async (day: string) => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.dailySkin(day);
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    setRandomSpec(spec);
+    const k = gen.kindOf(spec);
+    remember(k);
+    setMixKinds({ head: k, body: k, arms: k, legs: k, feet: k });
+    setLocks([]);
+  }, [loadPixels, remember]);
+
   const camoFromColor = useCallback(async (color: string) => {
     const gen = await loadGenerator();
     const { spec, pixels } = gen.customCamo(color);
@@ -396,14 +432,26 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     // the generators paint classic arms, so mix in classic and convert back
     const model = armModelRef.current;
     const current = gen.convertArms(ctx.getImageData(0, 0, 64, 64).data, model, 'classic');
-    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes, parts, locked, wild: wildColors, gender, matchTone, together });
+    // parts that come from a saved skin ("saved:<id>"): load those skins, in classic arms
+    const sources: Record<string, Uint8ClampedArray> = {};
+    for (const t of new Set(parts.map((p) => themes[p]).filter((t) => t.startsWith('saved:')))) {
+      const fav = favorites.find((f) => `saved:${f.id}` === t);
+      if (!fav) continue;
+      const img = await loadImage(fav.data, false);
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const cx = c.getContext('2d')!;
+      cx.drawImage(img, 0, 0);
+      sources[t] = gen.convertArms(cx.getImageData(0, 0, 64, 64).data, fav.model, 'classic');
+    }
+    const { pixels, kinds } = gen.mixParts({ current, kinds: mixKinds, themes, parts, locked, wild: wildColors, gender, matchTone, together, sources });
     loadPixels(gen.convertArms(pixels, 'classic', model), model);
     remember(null);
     setMixKinds(kinds);
     // the canvas is no longer one generated skin, so whole-skin re-rolls start fresh
     setRandomSpec(null);
     setLocks([]);
-  }, [mixKinds, mixThemes, wildColors, gender, matchTone, loadPixels, remember]);
+  }, [mixKinds, mixThemes, wildColors, gender, matchTone, loadPixels, remember, favorites]);
 
   /** Re-roll one part, or every unlocked part. */
   const mix = useCallback(async (part?: MixPart) => {
@@ -465,12 +513,12 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, text, setText, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
-      undo, redo, saveHistory,
+      undo, redo, saveHistory, timeline, jumpTo,
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
-      matchTone, setMatchTone, keepHeadRollRest,
+      matchTone, setMatchTone, keepHeadRollRest, openDaily,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,

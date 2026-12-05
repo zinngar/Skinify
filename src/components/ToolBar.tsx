@@ -1,3 +1,4 @@
+import HistoryStrip from './HistoryStrip';
 import React, { useState } from 'react';
 import { useSkin } from '../context/SkinContext';
 import { MORE_TOOLS, TOOLS, exportSkin } from '../lib/tools';
@@ -182,6 +183,7 @@ const ToolBar: React.FC<{ className?: string }> = ({ className = '' }) => {
 
       <div className="space-y-4">
         <h3 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest px-1">History & View</h3>
+        <HistoryStrip />
         <div className="grid grid-cols-2 gap-2">
           <button onClick={undo} className="flex items-center justify-center gap-2 px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-zinc-400 hover:text-white transition-colors">
             <Undo size={16} />

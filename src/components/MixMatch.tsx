@@ -8,7 +8,14 @@ const PART_LABELS: Record<MixPart, string> = { head: 'Head', body: 'Body', arms:
 
 /** Build a skin from parts of different random skins; locked parts keep what's on the canvas. */
 const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactNode }> = ({ wildToggle, lookSwitch }) => {
-  const { mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix, matchTone, setMatchTone } = useSkin();
+  const { mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix, matchTone, setMatchTone, favorites } = useSkin();
+  /** A saved skin's name for "saved:<id>" themes, else the theme's own label. */
+  const label = (t: string) => {
+    if (!t.startsWith('saved:')) return themeLabel(t);
+    const f = favorites.find((x) => `saved:${x.id}` === t);
+    return f ? f.name || (f.kind ? `My ${themeLabel(f.kind).toLowerCase()}` : 'My skin') : 'A removed skin';
+  };
+  const savedOptions = favorites.map((f) => `saved:${f.id}`);
   const allLocked = mixLocks.length === MIX_PARTS.length;
 
   return (
@@ -26,8 +33,8 @@ const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactN
             >
               <div className="w-[3.75rem] shrink-0 pl-1 leading-tight">
                 <div className="text-[11px] font-bold text-zinc-200">{PART_LABELS[part]}</div>
-                <div className="text-[9px] text-zinc-500 truncate" title={kind ? themeLabel(kind) : undefined}>
-                  {kind ? themeLabel(kind) : 'Canvas'}
+                <div className="text-[9px] text-zinc-500 truncate" title={kind ? label(kind) : undefined}>
+                  {kind ? label(kind) : 'Canvas'}
                 </div>
               </div>
               <select
@@ -37,6 +44,12 @@ const MixMatch: React.FC<{ wildToggle: React.ReactNode; lookSwitch: React.ReactN
                 onChange={(e) => setMixTheme(part, e.target.value)}
                 className="flex-1 min-w-0 px-1.5 py-1 rounded-md text-base lg:text-[11px] font-medium bg-zinc-800 text-zinc-200 border border-zinc-700 outline-none disabled:opacity-50"
               >
+                {savedOptions.length > 0 && (
+                  <optgroup label="My favourites (as they are)">
+                    {savedOptions.map((t) => <option key={t} value={t}>{label(t)}</option>)}
+                  </optgroup>
+                )}
+                {mixThemes[part].startsWith('saved:') && !savedOptions.includes(mixThemes[part]) && <option value={mixThemes[part]}>A removed skin</option>}
                 {THEME_OPTION_GROUPS.map((g) => (
                   <optgroup key={g.label} label={g.label}>
                     {g.options.map((t) => <option key={t} value={t}>{themeOptionLabel(t)}</option>)}
