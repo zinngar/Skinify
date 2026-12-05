@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { ChevronDown, Shield } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
+import { useGameAssets } from '../lib/useGameAssets';
+import { hasGameArmour } from '../lib/gameArmour';
+import GameFilePicker from './GameFilePicker';
 import { ARMOUR_MATERIALS, ARMOUR_MATERIAL_IDS, ARMOUR_PIECES, ARMOUR_PIECE_IDS, MATERIAL_COLORS, type ArmourMaterial, type ArmourPiece, type ArmourSet } from '../lib/armour';
 
 const ALL: ArmourPiece[] = [...ARMOUR_PIECE_IDS];
@@ -9,6 +12,8 @@ const ALL: ArmourPiece[] = [...ARMOUR_PIECE_IDS];
 const ArmourPanel: React.FC = () => {
   const { armour, setArmour, brushColor } = useSkin();
   const [open, setOpen] = useState(false);
+  const game = useGameAssets();
+  const gameArmour = !!game && game.armour.size > 0;
   // what to put back on after taking it off
   const [last, setLast] = useState<ArmourSet>({ material: 'iron', pieces: ALL, dye: '#8a5a32' });
   const on = !!armour && armour.pieces.length > 0;
@@ -32,6 +37,28 @@ const ArmourPanel: React.FC = () => {
       </button>
       {open && (
         <div className="px-3 pb-3 space-y-2">
+          <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label="Armour look">
+            {([[false, 'Our designs'], [true, 'Game textures']] as const).map(([g, label]) => (
+              <button
+                key={label}
+                role="radio"
+                aria-checked={!!current.game === g}
+                onClick={() => update({ game: g, pieces: on ? current.pieces : ALL })}
+                className={`py-1.5 rounded-md border text-[11px] font-bold ${!!current.game === g ? 'border-blue-500 bg-blue-500/15 text-zinc-100' : 'border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-zinc-200'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {current.game && !gameArmour && (
+            <div className="space-y-1">
+              {game && <p className="text-[11px] text-amber-400">{game.file} has no armour textures. Showing our designs until you pick one that does.</p>}
+              <GameFilePicker />
+            </div>
+          )}
+          {current.game && gameArmour && !hasGameArmour(game!.armour, current.material) && (
+            <p className="text-[11px] text-amber-400">{ARMOUR_MATERIALS[current.material]} isn't in {game!.file}, so it shows our design.</p>
+          )}
           <div className="grid grid-cols-6 gap-1" role="radiogroup" aria-label="Armour material">
             {ARMOUR_MATERIAL_IDS.map((m: ArmourMaterial) => (
               <button

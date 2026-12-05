@@ -8,38 +8,73 @@ import { listZip, readZipEntry } from './unzip';
 
 export interface Texture { w: number; h: number; data: Uint8ClampedArray }
 
-const PREFIX = 'assets/minecraft/textures/block/';
+const BLOCK_DIR = 'assets/minecraft/textures/block/';
+const OLD_ARMOUR_DIR = 'assets/minecraft/textures/models/armor/';
+const NEW_ARMOUR_DIRS: [string, string][] = [
+  ['assets/minecraft/textures/entity/equipment/humanoid/', 'layer_1'],
+  ['assets/minecraft/textures/entity/equipment/humanoid_leggings/', 'layer_2'],
+];
 
-/** Reads every block texture (first animation frame, any resolution) from a .jar or resource pack. */
-export async function loadBlockTextures(file: File, onProgress?: (done: number, total: number) => void): Promise<Map<string, Texture>> {
+/** What was read from the game file: block textures and armour textures (by "iron_layer_1" etc.). */
+export interface GameAssets { file: string; blocks: Map<string, Texture>; names: string[]; armour: Map<string, Texture> }
+
+/** Which texture a zip entry is, if it's one we use: [kind, key, keep full size]. */
+const classify = (name: string): ['block' | 'armour', string] | null => {
+  if (!name.endsWith('.png')) return null;
+  const leaf = (dir: string) => (name.startsWith(dir) && !name.slice(dir.length).includes('/') ? name.slice(dir.length, -4) : null);
+  const b = leaf(BLOCK_DIR);
+  if (b) return ['block', b];
+  const old = leaf(OLD_ARMOUR_DIR);
+  if (old) return ['armour', old.replace(/^turtle_layer/, 'turtle_scute_layer')];
+  // 1.21.2 and later: one picture per material and kind, e.g. humanoid/iron.png, humanoid/leather_overlay.png
+  for (const [dir, layer] of NEW_ARMOUR_DIRS) {
+    const n = leaf(dir);
+    if (n) return ['armour', n.endsWith('_overlay') ? `${n.slice(0, -8)}_${layer}_overlay` : `${n}_${layer}`];
+  }
+  return null;
+};
+
+/** Reads the block textures (first animation frame) and armour textures from a .jar or resource pack. */
+export async function loadGameAssets(file: File, onProgress?: (done: number, total: number) => void): Promise<GameAssets> {
   const buf = await file.arrayBuffer();
-  const entries = listZip(buf).filter((e) => e.name.startsWith(PREFIX) && e.name.endsWith('.png') && !e.name.slice(PREFIX.length).includes('/'));
-  if (!entries.length) throw new Error('No block textures found. Pick the game .jar (from .minecraft/versions/<version>/) or a resource pack .zip.');
-  const out = new Map<string, Texture>();
+  const wanted = listZip(buf).flatMap((e) => { const c = classify(e.name); return c ? [{ e, kind: c[0], key: c[1] }] : []; });
+  if (!wanted.length) throw new Error('No block or armour textures found. Pick the game .jar (from .minecraft/versions/<version>/) or a resource pack .zip.');
+  const blocks = new Map<string, Texture>();
+  const armour = new Map<string, Texture>();
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   let done = 0;
   // a few at a time keeps memory down without being slow
-  const queue = [...entries];
+  const queue = [...wanted];
   const work = async () => {
-    for (let e = queue.shift(); e; e = queue.shift()) {
+    for (let item = queue.shift(); item; item = queue.shift()) {
       try {
-        const bytes = await readZipEntry(buf, e);
+        const bytes = await readZipEntry(buf, item.e);
         const bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/png' }));
-        const size = bmp.width; // animated textures are a strip of square frames: take the first
-        canvas.width = size;
-        canvas.height = size;
-        ctx.clearRect(0, 0, size, size);
+        // animated block textures are a strip of square frames: take the first; armour is 2:1
+        const w = bmp.width, h = item.kind === 'block' ? bmp.width : bmp.height;
+        canvas.width = w;
+        canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
         ctx.drawImage(bmp, 0, 0);
         bmp.close();
-        out.set(e.name.slice(PREFIX.length, -4), { w: size, h: size, data: ctx.getImageData(0, 0, size, size).data });
+        (item.kind === 'block' ? blocks : armour).set(item.key, { w, h, data: ctx.getImageData(0, 0, w, h).data });
       } catch { /* skip a texture that won't decode */ }
-      onProgress?.(++done, entries.length);
+      onProgress?.(++done, wanted.length);
     }
   };
   await Promise.all([work(), work(), work(), work()]);
-  return out;
+  return { file: file.name, blocks, armour, names: blockNames(blocks) };
 }
+
+// The loaded game file, shared by every panel that uses it, for the rest of the visit
+let assets: GameAssets | null = null;
+const listeners = new Set<() => void>();
+export const gameAssetStore = {
+  get: () => assets,
+  set: (a: GameAssets) => { assets = a; listeners.forEach((l) => l()); },
+  subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+};
 
 // Grey textures the game colours by biome: tinted here with plains colours
 const GRASS = [145, 189, 89];

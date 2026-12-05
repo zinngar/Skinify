@@ -26,6 +26,8 @@ export interface ArmourSet {
   pieces: ArmourPiece[];
   /** Dye for leather armour. */
   dye: string;
+  /** Use the game's own armour textures (loaded from the user's game file) when they're there. */
+  game?: boolean;
 }
 
 /** The main colour of each material, used for swatches too. */
