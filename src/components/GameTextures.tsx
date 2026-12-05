@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, FolderOpen, Search } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { blockNames, loadBlockTextures, prettyName, textureSkin, textureThumb, type Texture } from '../lib/gameTextures';
+import { prettyName, textureSkin, textureThumb } from '../lib/gameTextures';
+import { useGameAssets } from '../lib/useGameAssets';
+import GameFilePicker from './GameFilePicker';
 
-// Kept for the rest of the visit, so switching themes doesn't mean loading the file again
-let cache: { file: string; tex: Map<string, Texture>; names: string[] } | null = null;
 const SHOW = 120;
 
 /**
@@ -14,29 +14,10 @@ const SHOW = 120;
 const GameTextures: React.FC = () => {
   const { openPixels } = useSkin();
   const [open, setOpen] = useState(false);
-  const [loaded, setLoaded] = useState(cache);
-  const [progress, setProgress] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const loaded = useGameAssets();
   const [query, setQuery] = useState('');
   const [eyes, setEyes] = useState(true);
   const [current, setCurrent] = useState<string | null>(null);
-
-  const pickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setError(null);
-    setProgress('Opening…');
-    try {
-      const tex = await loadBlockTextures(file, (d, t) => setProgress(`Reading textures… ${d} / ${t}`));
-      cache = { file: file.name, tex, names: blockNames(tex) };
-      setLoaded(cache);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read that file.');
-    } finally {
-      setProgress(null);
-    }
-  };
 
   const matches = useMemo(() => {
     if (!loaded) return [];
@@ -44,14 +25,14 @@ const GameTextures: React.FC = () => {
     return loaded.names.filter((n) => !q || n.includes(q));
   }, [loaded, query]);
   const thumbs = useMemo(
-    () => (loaded ? Object.fromEntries(matches.slice(0, SHOW).map((n) => [n, textureThumb(loaded.tex, n)])) : {}),
+    () => (loaded ? Object.fromEntries(matches.slice(0, SHOW).map((n) => [n, textureThumb(loaded.blocks, n)])) : {}),
     [loaded, matches],
   );
 
   const use = (name: string, withEyes = eyes) => {
     if (!loaded) return;
     setCurrent(name);
-    openPixels(textureSkin(loaded.tex, name, { eyes: withEyes }));
+    openPixels(textureSkin(loaded.blocks, name, { eyes: withEyes }));
   };
 
   return (
@@ -64,17 +45,7 @@ const GameTextures: React.FC = () => {
       </button>
       {open && (
         <div className="px-2.5 pb-2.5 space-y-2">
-          <p className="text-[10px] leading-snug text-zinc-500">
-            Pick your Minecraft Java <span className="text-zinc-400">.jar</span> (in <span className="text-zinc-400">.minecraft/versions/&lt;version&gt;/</span>) or a resource pack <span className="text-zinc-400">.zip</span>.
-            It's read here on your device and isn't uploaded anywhere.
-          </p>
-          <label className="flex items-center justify-center gap-2 w-full py-2 border border-dashed border-zinc-700 hover:border-zinc-500 rounded-md cursor-pointer text-[11px] text-zinc-300">
-            <FolderOpen size={14} />
-            {loaded ? `Loaded ${loaded.file} · choose another` : 'Choose the game .jar or a pack'}
-            <input type="file" accept=".jar,.zip" className="hidden" onChange={pickFile} aria-label="Game .jar or resource pack" />
-          </label>
-          {progress && <p className="text-[11px] text-zinc-400" role="status">{progress}</p>}
-          {error && <p className="text-[11px] text-red-400" role="alert">{error}</p>}
+          <GameFilePicker />
           {loaded && (
             <>
               <div className="flex items-center gap-2">

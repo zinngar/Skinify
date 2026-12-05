@@ -10,6 +10,8 @@ import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2, Camera } from 
 import { CheerAnimation, CustomPose, DEFAULT_POSE, DanceAnimation, SitAnimation, SwingAnimation, type PoseAngles } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
 import { wearArmour } from '../lib/armour';
+import { hasGameArmour, wearGameArmour } from '../lib/gameArmour';
+import { useGameAssets } from '../lib/useGameAssets';
 import { SCENES, SCENE_IDS, sceneCanvas, type SceneId } from '../lib/scenes';
 import { downloadBlob } from '../lib/zip';
 
@@ -48,6 +50,7 @@ const SkinViewer3D: React.FC = () => {
     skinData, armModel, resetCameraCount,
     canvasRef: skinCanvasRef, cape, capeWear, armour, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern, text,
   } = useSkin();
+  const game = useGameAssets();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
   const [painting, setPainting] = useState(false);
@@ -121,13 +124,14 @@ const SkinViewer3D: React.FC = () => {
       c.width = c.height = 64;
       const ctx = c.getContext('2d')!;
       ctx.drawImage(img, 0, 0);
-      const px = wearArmour(ctx.getImageData(0, 0, 64, 64).data, armour, armModel);
+      const skin = ctx.getImageData(0, 0, 64, 64).data;
+      const px = armour.game && game && hasGameArmour(game.armour, armour.material) ? wearGameArmour(skin, armour, armModel, game.armour) : wearArmour(skin, armour, armModel);
       ctx.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, 64, 64), 0, 0);
       viewer.loadSkin(c, { model });
     };
     img.src = skinData;
     return () => { live = false; };
-  }, [skinData, armModel, armour, painting]);
+  }, [skinData, armModel, armour, painting, game]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
