@@ -17,6 +17,7 @@ import {
 export { makeRng, colorDistance, BASE_BOXES, OVERLAY_BOXES, faceRect, validateSkin };
 export type { RGB, Rng };
 import { shadesOf } from './skinCamo.ts';
+import { BLOCK_MAP } from './blockList.ts';
 import {
   COSTUME_GROUPS, FANTASY_KINDS, SCIFI_KINDS, adaptHuman, costumeRerolls, genCostume, genCostumeColors, genCostumeStyle, paintCostume, renderRobot,
   type CostumeKind, type CostumeSpec,
@@ -1277,6 +1278,16 @@ export function customCamo(color: string) {
   c.variant = 'custom';
   const [main, alt, accent, glow] = shadesOf(hex(color));
   Object.assign(c, { main, alt, accent, glow });
+  return { spec, pixels: renderSkin(spec) };
+}
+
+/** A block disguise of one particular block, in its true colours. */
+export function blockCamoSkin(id: string) {
+  const block = BLOCK_MAP[id] ?? BLOCK_MAP.stone;
+  const spec = generateSpec({ theme: 'blockCamo' });
+  const c = spec.costume!;
+  c.variant = block.id;
+  [c.main, c.alt, c.accent, c.glow] = block.colors.map(hex);
   return { spec, pixels: renderSkin(spec) };
 }
 

@@ -113,6 +113,8 @@ interface SkinContextType {
   randomize: (part?: RerollPart) => Promise<void>;
   /** "Match my build": a block disguise in one colour (hex). */
   camoFromColor: (color: string) => Promise<void>;
+  /** A block disguise of the block with this id (see blockList.ts). */
+  camoBlock: (id: string) => Promise<void>;
   randomMode: RandomMode;
   setRandomMode: (mode: RandomMode) => void;
   /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
@@ -391,6 +393,17 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks([]);
   }, [loadPixels, remember]);
 
+  const camoBlock = useCallback(async (id: string) => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.blockCamoSkin(id);
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    setRandomSpec(spec);
+    remember('blockCamo');
+    setMixKinds({ head: 'blockCamo', body: 'blockCamo', arms: 'blockCamo', legs: 'blockCamo', feet: 'blockCamo' });
+    setLocks([]);
+  }, [loadPixels, remember]);
+
   const camoFromColor = useCallback(async (color: string) => {
     const gen = await loadGenerator();
     const { spec, pixels } = gen.customCamo(color);
@@ -522,7 +535,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       undo, redo, saveHistory, timeline, jumpTo,
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
-      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
+      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor, camoBlock,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest, openDaily,
       resetCameraCount, resetCamera,

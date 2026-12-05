@@ -1,3 +1,4 @@
+import BlockPicker from './BlockPicker';
 import DailySkin from './DailySkin';
 import React, { useEffect, useState } from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu, Shuffle } from 'lucide-react';
@@ -46,7 +47,7 @@ const chip = (active: boolean) =>
   }`;
 
 const SkinRandomizer: React.FC = () => {
-  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode, skinData, keepHeadRollRest, camoFromColor, brushColor } = useSkin();
+  const { randomize, randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomMode, setRandomMode, skinData, keepHeadRollRest, camoFromColor, camoBlock, brushColor } = useSkin();
   const [camoColor, setCamoColor] = useState<string | null>(null);
   // a head that was drawn or imported (not rolled here) can be kept while the rest is rolled
   const [headPainted, setHeadPainted] = useState(false);
@@ -190,6 +191,8 @@ const SkinRandomizer: React.FC = () => {
           {season === 'Holiday' ? '🎄' : season === 'Halloween' ? '🎃' : '🐰'} {season} season: surprises lean {season === 'Spring' ? 'springy' : 'festive'}.
         </p>
       )}
+
+      {category.id === 'camo' && <BlockPicker current={randomSpec?.costume?.kind === 'blockCamo' ? randomSpec.costume.variant : ''} onPick={camoBlock} />}
 
       {category.id === 'camo' && (
         <div className="flex items-center gap-2 p-2 rounded-lg border border-zinc-800 bg-zinc-900/40">
