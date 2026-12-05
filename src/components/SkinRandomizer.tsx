@@ -1,3 +1,4 @@
+import GameTextures from './GameTextures';
 import BlockPicker from './BlockPicker';
 import DailySkin from './DailySkin';
 import React, { useEffect, useState } from 'react';
@@ -193,6 +194,7 @@ const SkinRandomizer: React.FC = () => {
       )}
 
       {category.id === 'camo' && <BlockPicker current={randomSpec?.costume?.kind === 'blockCamo' ? randomSpec.costume.variant : ''} onPick={camoBlock} />}
+      {category.id === 'camo' && <GameTextures />}
 
       {category.id === 'camo' && (
         <div className="flex items-center gap-2 p-2 rounded-lg border border-zinc-800 bg-zinc-900/40">
