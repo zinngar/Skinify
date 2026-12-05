@@ -9,7 +9,7 @@
 export type BlockLook =
   | 'speckle' | 'smooth' | 'polished' | 'cobble' | 'bricks' | 'bigBricks' | 'tiles' | 'planks' | 'log' | 'pillar'
   | 'layers' | 'ore' | 'wool' | 'glass' | 'grass' | 'leaves' | 'cracks' | 'blobs' | 'metal' | 'chiseled' | 'ribs'
-  | 'holes' | 'books' | 'band' | 'glazed' | 'spots' | 'jelly' | 'gravel' | 'stripes' | 'crystal' | 'snow';
+  | 'holes' | 'souls' | 'faintSouls' | 'books' | 'band' | 'glazed' | 'spots' | 'jelly' | 'gravel' | 'stripes' | 'crystal' | 'snow';
 
 export type Dimension = 'overworld' | 'nether' | 'end';
 export const DIMENSIONS: Record<Dimension, string> = { overworld: 'Overworld', nether: 'Nether', end: 'The End' };
@@ -257,8 +257,8 @@ add('nether', 'Ground', [
   ['netherrack', 'Netherrack', 'speckle', '#7a2e2e #5a1e1e #944242 #481414', 5],
   ['crimson_nylium', 'Crimson nylium', 'grass', '#8a1a1e #6a1014 #7a2e2e #5a1e1e', 2],
   ['warped_nylium', 'Warped nylium', 'grass', '#2b8a74 #1e6a58 #7a2e2e #5a1e1e', 2],
-  ['soul_sand', 'Soul sand', 'holes', '#513e32 #3a2c22 #6a5242 #2a1e16', 2],
-  ['soul_soil', 'Soul soil', 'speckle', '#4c3a2e #382a20 #5e4a3c #2c2018'],
+  ['soul_sand', 'Soul sand', 'souls', '#513e32 #3a2c22 #6a5242 #2a1e16', 2],
+  ['soul_soil', 'Soul soil', 'faintSouls', '#4c3a2e #382a20 #5e4a3c #2c2018'],
   ['magma', 'Magma block', 'cracks', '#4a1a0e #2e0e08 #f0801e #ffc040', 2],
   ['glowstone', 'Glowstone', 'blobs', '#a8823e #7a5a28 #f8d478 #fff0b0', 2],
   ['shroomlight', 'Shroomlight', 'blobs', '#e8902e #c06c1e #fcc060 #fff0a0'],
