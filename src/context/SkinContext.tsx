@@ -115,6 +115,8 @@ interface SkinContextType {
   camoFromColor: (color: string) => Promise<void>;
   /** A block disguise of the block with this id (see blockList.ts). */
   camoBlock: (id: string) => Promise<void>;
+  /** Open a skin made outside the generator (classic arms), e.g. from the game's textures. */
+  openPixels: (pixels: Uint8ClampedArray) => void;
   randomMode: RandomMode;
   setRandomMode: (mode: RandomMode) => void;
   /** Paint an accessory onto the current skin, in `color` (hex) or a fitting random color. */
@@ -393,6 +395,14 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks([]);
   }, [loadPixels, remember]);
 
+  const openPixels = useCallback((pixels: Uint8ClampedArray) => {
+    const model = armModelRef.current;
+    loadPixels(convertArms(pixels, 'classic', model), model);
+    kindRef.current = null;
+    setRandomSpec(null);
+    setLocks([]);
+  }, [loadPixels]);
+
   const camoBlock = useCallback(async (id: string) => {
     const gen = await loadGenerator();
     const { spec, pixels } = gen.blockCamoSkin(id);
@@ -535,7 +545,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       undo, redo, saveHistory, timeline, jumpTo,
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
-      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor, camoBlock,
+      randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor, camoBlock, openPixels,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest, openDaily,
       resetCameraCount, resetCamera,
