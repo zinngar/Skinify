@@ -98,6 +98,8 @@ export const randomCape = (seed: number, design?: CapeDesign): CapeSpec => {
 };
 
 const CAPE_BOX = box(0, 0, 10, 16, 1);
+/** Where the elytra take their texture from in a cape image. */
+const ELYTRA_BOX = box(22, 0, 10, 20, 2);
 
 /** The colour of pixel (x, y) on the outside of the cape (10 × 16). */
 const outside = (spec: CapeSpec, x: number, y: number, rng: Rng): RGB => {
@@ -168,6 +170,23 @@ export const paintCape = (spec: CapeSpec): Uint8ClampedArray<ArrayBuffer> => {
         if (f === 'front') c = cloth(outside(spec, x, y, rng), x, y);
         else if (f === 'back') c = cloth(inside, x, y);
         else c = scale(spec.design === 'border' || spec.design === 'emblem' ? spec.colors[1] : spec.colors[0], 0.8);
+        set(fx + x, fy + y, c);
+      }
+    }
+  }
+  // The elytra (wings) share the cape image: the same design stretched down each wing, with
+  // a darker rib every few rows so it reads as feathered membrane.
+  for (const f of ['front', 'back', 'left', 'right', 'top', 'bottom'] as const) {
+    const [fx, fy, w, h] = faceRect(ELYTRA_BOX, f);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let c: RGB;
+        if (f === 'front' || f === 'back') {
+          const sy = Math.min(15, Math.floor((y * 16) / 20));
+          c = cloth(outside(spec, x, sy, rng), x, sy);
+          if (y % 5 === 4) c = scale(c, 0.85);
+          if (f === 'back') c = scale(c, 0.85);
+        } else c = scale(spec.design === 'border' || spec.design === 'emblem' ? spec.colors[1] : spec.colors[0], 0.75);
         set(fx + x, fy + y, c);
       }
     }
