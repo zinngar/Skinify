@@ -138,6 +138,9 @@ interface SkinContextType {
   resetCamera: () => void;
   references: ReferenceItem[];
   setReferences: React.Dispatch<React.SetStateAction<ReferenceItem[]>>;
+  /** The reference being dragged into place on the canvas (dragging moves it instead of painting). */
+  movingRef: string | null;
+  setMovingRef: (id: string | null) => void;
   templateVisible: boolean;
   setTemplateVisible: (visible: boolean) => void;
   templateOpacity: number;
@@ -172,6 +175,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushSize, setBrushSize] = useState<number>(1);
   const [resetCameraCount, setResetCameraCount] = useState(0);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
+  const [movingRef, setMovingRef] = useState<string | null>(null);
   const [templateVisible, setTemplateVisible] = useState(false);
   const [templateOpacity, setTemplateOpacity] = useState(0.5);
 
@@ -522,7 +526,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest, openDaily,
       resetCameraCount, resetCamera,
-      references, setReferences,
+      references, setReferences, movingRef, setMovingRef,
       templateVisible, setTemplateVisible,
       templateOpacity, setTemplateOpacity
     }}>

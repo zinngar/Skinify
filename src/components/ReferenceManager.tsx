@@ -1,9 +1,10 @@
 import React from 'react';
 import { useSkin, ReferenceItem } from '../context/SkinContext';
-import { Image as ImageIcon, X, Eye, EyeOff, Plus } from 'lucide-react';
+import { Image as ImageIcon, X, Eye, EyeOff, Plus, Move, Maximize } from 'lucide-react';
 
-const ReferenceManager: React.FC = () => {
-  const { references, setReferences, templateVisible, setTemplateVisible, templateOpacity, setTemplateOpacity } = useSkin();
+/** `onStartMove` lets the phone layout close its sheet so the canvas can be dragged on. */
+const ReferenceManager: React.FC<{ onStartMove?: () => void }> = ({ onStartMove }) => {
+  const { movingRef, setMovingRef, references, setReferences, templateVisible, setTemplateVisible, templateOpacity, setTemplateOpacity } = useSkin();
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -32,6 +33,7 @@ const ReferenceManager: React.FC = () => {
     setReferences(refs => {
         const ref = refs.find(r => r.id === id);
         if (ref?.url.startsWith('blob:')) URL.revokeObjectURL(ref.url);
+        if (movingRef === id) setMovingRef(null);
         return refs.filter(r => r.id !== id);
     });
   };
@@ -76,13 +78,37 @@ const ReferenceManager: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm truncate flex-1 font-medium">{ref.name}</span>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => updateRef(ref.id, { visible: !ref.visible })} className="p-2 text-zinc-400 hover:text-white transition-colors">
+                  <button onClick={() => { updateRef(ref.id, { visible: !ref.visible }); if (ref.visible && movingRef === ref.id) setMovingRef(null); }} className="p-2 text-zinc-400 hover:text-white transition-colors">
                     {ref.visible ? <Eye size={16} /> : <EyeOff size={16} />}
                   </button>
                   <button onClick={() => removeRef(ref.id)} className="p-2 text-zinc-400 hover:text-red-400 transition-colors">
                     <X size={16} />
                   </button>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  aria-pressed={movingRef === ref.id}
+                  onClick={() => {
+                    const start = movingRef !== ref.id;
+                    setMovingRef(start ? ref.id : null);
+                    if (start) {
+                      if (!ref.visible) updateRef(ref.id, { visible: true });
+                      onStartMove?.();
+                    }
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md border text-[11px] font-bold ${movingRef === ref.id ? 'border-blue-500 bg-blue-600 text-white' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white'}`}
+                >
+                  <Move size={13} /> {movingRef === ref.id ? 'Moving…' : 'Move'}
+                </button>
+                <button
+                  onClick={() => updateRef(ref.id, { x: 0, y: 0, scale: 1 })}
+                  title="Line it up with the whole skin again"
+                  className="flex items-center justify-center gap-1.5 py-1.5 rounded-md border border-zinc-700 bg-zinc-900 text-zinc-300 hover:text-white text-[11px] font-bold"
+                >
+                  <Maximize size={13} /> Fit to skin
+                </button>
               </div>
 
               <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label={`Where ${ref.name} is drawn`}>
