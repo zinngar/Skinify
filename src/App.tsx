@@ -7,6 +7,7 @@ import ReferenceManager from './components/ReferenceManager';
 import SkinSearch from './components/SkinSearch';
 import PreviewControls from './components/PreviewControls';
 import CapeDesigner from './components/CapeDesigner';
+import ComparePanel from './components/ComparePanel';
 
 // The 3D viewer (three.js) and the randomizer (all the skin generators) are the heavy parts,
 // so they load separately and the editor appears first.
@@ -28,6 +29,7 @@ const Preview = ({ viewerClass = '' }: { viewerClass?: string }) => (
     </div>
     <PreviewControls />
     <CapeDesigner />
+    <ComparePanel />
   </div>
 );
 const Randomizer = () => (

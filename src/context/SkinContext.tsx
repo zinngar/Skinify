@@ -82,6 +82,9 @@ interface SkinContextType {
   cape: string | null;
   setCape: (cape: string | null) => void;
   /** What the cape image is worn as on the 3D preview. */
+  /** A skin set aside to compare the current one with. */
+  pinned: { data: string; model: ArmModel } | null;
+  setPinned: (p: { data: string; model: ArmModel } | null) => void;
   capeWear: 'cape' | 'elytra';
   setCapeWear: (w: 'cape' | 'elytra') => void;
   toggleFavorite: () => void;
@@ -292,6 +295,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const isFavorite = favorites.some((f) => f.data === skinData);
   const [cape, setCape] = useState<string | null>(null);
   const [capeWear, setCapeWear] = useState<'cape' | 'elytra'>('cape');
+  const [pinned, setPinned] = useState<{ data: string; model: ArmModel } | null>(null);
   const toggleFavorite = useCallback(() => {
     const data = canvasRef.current?.toDataURL();
     if (!data) return;
@@ -458,7 +462,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, toggleFavorite, removeFavorite, renameFavorite, openSaved,
+      recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,
