@@ -7,13 +7,13 @@ const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.roun
 
 import { useSkin } from '../context/SkinContext';
 import {
-  brushPoints, fillRegion, inRect, linePoints, mirrorPoint, moveRect, OUTLINE_TOLERANCE, outlineRegion, paintGradient, paintPattern, paintPoints, rectBetween, rectPoints, stampPoints,
+  brushPoints, fillRegion, inRect, linePoints, mirrorPoint, moveRect, OUTLINE_TOLERANCE, outlineRegion, paintGradient, paintPattern, paintPoints, rectBetween, rectPoints, stampPoints, textPoints,
   type Point, type Rect,
 } from '../lib/paintOps';
 
 const PixelEditor: React.FC = () => {
   const {
-    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask, stamp, pattern, selection, setSelection, selectCopy,
+    brushColor, brushColor2, tool, brushSize, mirror, armModel, paintMask, stamp, pattern, text, selection, setSelection, selectCopy,
     canvasRef: hiddenCanvasRef, skinData,
     saveHistory, setBrushColor,
     references, templateVisible, templateOpacity
@@ -293,6 +293,15 @@ const PixelEditor: React.FC = () => {
           paintPattern(img.data, region, pattern, brushColor, brushColor2);
           ctx.putImageData(img, 0, 0);
         }
+        updateDisplay();
+        saveHistory();
+      }
+      return;
+    }
+
+    if (tool === 'text') {
+      if (p.x >= 0 && p.x < 64 && p.y >= 0 && p.y < 64 && text.trim()) {
+        paintPoints(ctx, textPoints(p, text), { mode: 'brush', color: brushColor, mirror: false, model: armModel, mask: paintMask });
         updateDisplay();
         saveHistory();
       }

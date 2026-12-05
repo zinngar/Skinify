@@ -7,6 +7,7 @@ import { editMask, type BodyPart, type LayerTarget, type PatternId, type Rect, t
 import { convertArms, detectArmModel, type ArmModel } from '../lib/armModel';
 import { FAVORITES_MAX, RECENT_MAX, addTo, loadSaved, newId, readShareHash, storeSaved, type SavedSkin } from '../lib/library';
 import { loadImage } from '../lib/skin';
+import type { ArmourSet } from '../lib/armour';
 
 /** The skin generators are big, so they load on first use (and in the background after start-up). */
 type Generator = typeof import('../lib/generator');
@@ -49,6 +50,9 @@ interface SkinContextType {
   setSelection: (r: Rect | null) => void;
   selectCopy: boolean;
   setSelectCopy: (c: boolean) => void;
+  /** Text tool: what it writes. */
+  text: string;
+  setText: (t: string) => void;
   stamp: StampId;
   setStamp: (id: StampId) => void;
   pattern: PatternId;
@@ -78,6 +82,15 @@ interface SkinContextType {
   /** The cape shown on the 3D preview (a 64 × 32 PNG data URL), or null for none. */
   cape: string | null;
   setCape: (cape: string | null) => void;
+  /** What the cape image is worn as on the 3D preview. */
+  /** A skin set aside to compare the current one with. */
+  pinned: { data: string; model: ArmModel } | null;
+  setPinned: (p: { data: string; model: ArmModel } | null) => void;
+  /** Armour shown on the 3D preview only (never saved into the skin), or null. */
+  armour: ArmourSet | null;
+  setArmour: (a: ArmourSet | null) => void;
+  capeWear: 'cape' | 'elytra';
+  setCapeWear: (w: 'cape' | 'elytra') => void;
   toggleFavorite: () => void;
   removeFavorite: (id: string) => void;
   renameFavorite: (id: string, name: string) => void;
@@ -139,6 +152,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
   const [selection, setSelection] = useState<Rect | null>(null);
   const [selectCopy, setSelectCopy] = useState(false);
+  const [text, setText] = useState('HELLO');
   const [stamp, setStamp] = useState<StampId>('star');
   const [pattern, setPattern] = useState<PatternId>('stripes');
   const [layer, setLayer] = useState<LayerTarget>('both');
@@ -284,6 +298,9 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   }, []);
   const isFavorite = favorites.some((f) => f.data === skinData);
   const [cape, setCape] = useState<string | null>(null);
+  const [capeWear, setCapeWear] = useState<'cape' | 'elytra'>('cape');
+  const [armour, setArmour] = useState<ArmourSet | null>(null);
+  const [pinned, setPinned] = useState<{ data: string; model: ArmModel } | null>(null);
   const toggleFavorite = useCallback(() => {
     const data = canvasRef.current?.toDataURL();
     if (!data) return;
@@ -445,12 +462,12 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, text, setText, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,
       clearCanvas, loadSkin, armModel, setArmModel,
-      recent, favorites, isFavorite, cape, setCape, toggleFavorite, removeFavorite, renameFavorite, openSaved,
+      recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
       matchTone, setMatchTone, keepHeadRollRest,

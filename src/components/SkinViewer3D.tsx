@@ -1,14 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SkinViewer, IdleAnimation, WalkingAnimation, RunningAnimation, WaveAnimation, CrouchAnimation, FlyingAnimation, HitAnimation,
   type PlayerAnimation,
 } from 'skinview3d';
-import { MOUSE, Raycaster, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
+import { CanvasTexture, MOUSE, NearestFilter, Raycaster, SRGBColorSpace, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
+import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, textPoints, type Point } from '../lib/paintOps';
 import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
 import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
+import { wearArmour } from '../lib/armour';
+import { SCENES, SCENE_IDS, sceneCanvas, type SceneId } from '../lib/scenes';
 import { downloadBlob } from '../lib/zip';
 
 const POSES: { id: string; label: string; make: () => PlayerAnimation | null }[] = [
@@ -32,12 +34,15 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, cape, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
+    canvasRef: skinCanvasRef, cape, capeWear, armour, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern, text,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
   const [painting, setPainting] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [scene, setScene] = useState<SceneId>('none');
+  const [nameTag, setNameTag] = useState('');
+  const swatches = useMemo(() => Object.fromEntries(SCENE_IDS.map((id) => [id, sceneCanvas(id).toDataURL()])), []);
   const stroke = useRef<{ id: number; last: Point | null; touched: Set<number>; changed: boolean } | null>(null);
   const pointers = useRef(new Set<number>());
 
@@ -85,17 +90,58 @@ const SkinViewer3D: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (viewerRef.current && skinData) {
-      viewerRef.current.loadSkin(skinData, { model: armModel === 'slim' ? 'slim' : 'default' });
+    const viewer = viewerRef.current;
+    if (!viewer || !skinData) return;
+    const model = armModel === 'slim' ? 'slim' : 'default';
+    // Armour is drawn on a copy of the skin for the preview only, and hidden while painting on the model
+    if (!armour || !armour.pieces.length || painting) {
+      viewer.loadSkin(skinData, { model });
+      return;
     }
-  }, [skinData, armModel]);
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!live) return;
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const px = wearArmour(ctx.getImageData(0, 0, 64, 64).data, armour, armModel);
+      ctx.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, 64, 64), 0, 0);
+      viewer.loadSkin(c, { model });
+    };
+    img.src = skinData;
+    return () => { live = false; };
+  }, [skinData, armModel, armour, painting]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    if (cape) viewer.loadCape(cape);
+    if (cape) viewer.loadCape(cape, { backEquipment: capeWear });
     else viewer.resetCape();
-  }, [cape]);
+  }, [cape, capeWear]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    if (scene === 'none') { viewer.background = null; return; }
+    const tex = new CanvasTexture(sceneCanvas(scene));
+    tex.magFilter = NearestFilter;
+    tex.minFilter = NearestFilter;
+    tex.colorSpace = SRGBColorSpace;
+    viewer.background = tex;
+    return () => tex.dispose();
+  }, [scene]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const tag = nameTag.trim();
+    viewer.nameTag = tag || null;
+    // step back a little so the tag above the head stays in the picture
+    const z = tag ? 0.74 : 0.9;
+    if (viewer.zoom !== z) viewer.zoom = z;
+  }, [nameTag]);
 
   /** Saves one full turn of the model, in the current pose, as a looping GIF. */
   const saveGif = async () => {
@@ -205,6 +251,13 @@ const SkinViewer3D: React.FC = () => {
       return;
     }
     if (tool === 'select') return; // selections are made on the flat texture
+    if (tool === 'text') {
+      if (s.changed || !text.trim()) return; // one line of text per tap
+      paintPoints(ctx, textPoints(p, text), { mode: 'brush', color: brushColor, mirror: false, model: armModel, mask: paintMask });
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
+      return;
+    }
     if (tool === 'outline') {
       if (s.changed) return; // one outline per tap
       const img = ctx.getImageData(0, 0, 64, 64);
@@ -347,6 +400,31 @@ const SkinViewer3D: React.FC = () => {
             {p.label}
           </button>
         ))}
+      </div>
+      <div className="flex items-center gap-1.5 px-1.5 pb-1.5">
+        <div className="flex gap-1 overflow-x-auto" role="radiogroup" aria-label="Background">
+          {SCENE_IDS.map((id) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={scene === id}
+              aria-label={SCENES[id]}
+              title={SCENES[id]}
+              onClick={() => setScene(id)}
+              className={`shrink-0 w-6 h-6 rounded border-2 bg-cover ${scene === id ? 'border-blue-500' : 'border-zinc-700 hover:border-zinc-500'}`}
+              style={{ backgroundImage: `url(${swatches[id]})`, imageRendering: 'pixelated' }}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="px-1.5 pb-1.5">
+        <input
+          value={nameTag}
+          onChange={(e) => setNameTag(e.target.value.slice(0, 16))}
+          placeholder="Name tag (optional)"
+          aria-label="Name tag"
+          className="w-full px-2 py-1 rounded-md bg-zinc-800 border border-zinc-700 text-base lg:text-[11px] text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-blue-500"
+        />
       </div>
     </div>
   );
