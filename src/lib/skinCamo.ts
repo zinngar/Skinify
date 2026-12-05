@@ -421,6 +421,18 @@ export function blockTexel(look: BlockLook, [main, alt, accent, glow]: RGB[], he
       return p.x % 3 === 0 ? alt : r < 0.12 ? accent : main;
     case 'holes':
       return hash(x, y, sd + 3) < 0.18 ? glow : r < 0.3 ? alt : r < 0.4 ? accent : main;
+    case 'souls':
+    case 'faintSouls': {
+      // little wailing faces in the sand: two eye holes and an open mouth, one per 4 × 4 cell
+      const strong = look === 'souls';
+      const cx = p.x >> 2, cy = p.y >> 2, u = p.x & 3, v = p.y & 3;
+      const has = hash(cx, cy, x - p.x + (y - p.y) * 7, sd + 13) < (strong ? 0.6 : 0.3);
+      const hole = has && ((v === 0 && (u === 0 || u === 2)) || (u === 1 && (v === 2 || v === 3)));
+      if (hole) return scale(glow, strong ? 0.55 : 0.8);
+      // each face is a paler patch, so the dark holes stand out
+      if (has && u <= 2) return strong ? (r < 0.2 ? scale(accent, 0.92) : accent) : r < 0.3 ? main : mix(main, accent, 0.6);
+      return r < 0.16 ? alt : r < 0.24 ? accent : main;
+    }
     case 'books': {
       if (!side || p.y % 8 === 0 || p.y % 8 === 7) return r < 0.2 ? alt : main; // shelves
       if (p.x === 0 || p.x === p.w - 1) return alt;
