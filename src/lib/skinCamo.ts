@@ -11,6 +11,7 @@ import {
 } from './skinCore.ts';
 import { BOOT, H, at, cloth, flat, isSide, leather, mx, randomHue } from './skinPaintKit.ts';
 import type { CostumeSpec, HumanLike } from './skinCostumes.ts';
+import { BLOCK_MAP, BLOCK_WEIGHTS, type BlockLook } from './blockList.ts';
 
 export type CamoKind = 'armyCamo' | 'ghillie' | 'bushDisguise' | 'blockCamo';
 
@@ -25,7 +26,7 @@ export const CAMO_VARIANTS: Record<CamoKind, Record<string, number>> = {
   armyCamo: { woodland: 25, desert: 18, snow: 14, urban: 14, digital: 15, jungle: 14 },
   ghillie: { forest: 40, desert: 20, snow: 20, swamp: 20 },
   bushDisguise: { leafy: 45, berries: 25, flowers: 30 },
-  blockCamo: { grass: 14, dirt: 7, stone: 12, cobblestone: 9, sand: 9, snow: 9, planks: 9, leaves: 9, deepslate: 5, netherrack: 5, ore: 10, bricks: 7, wool: 9, glass: 5 },
+  blockCamo: BLOCK_WEIGHTS,
 };
 
 // ---------------------------------------------------------------------------
@@ -66,26 +67,6 @@ const FLOWERS = H('#f070b0', '#f0d030', '#f4f4f4', '#a060e0', '#f08040');
 /** Trousers poking out under the bush (chosen by c.pattern, so they stay with the outfit). */
 const BUSH_PANTS = H('#2b3a55', '#5a4a3a', '#3d3d44');
 
-/** Block disguises: main, dark, light, extra (dirt for grass, mortar for cobblestone, ...). */
-const BLOCKS: Record<string, Four> = {
-  grass: ['#5d9b3a', '#477a2a', '#7a5a3e', '#5e4430'],
-  dirt: ['#866043', '#6b4a30', '#9c7656', '#563c26'],
-  stone: ['#7f7f7f', '#696969', '#939393', '#5c5c5c'],
-  cobblestone: ['#7c7c7c', '#4a4a4a', '#929292', '#636363'],
-  sand: ['#dbcf9e', '#c6b884', '#e8deb6', '#b8a774'],
-  snow: ['#f0f4f6', '#d6e0e8', '#ffffff', '#c4d0dc'],
-  planks: ['#a2824e', '#6a5030', '#b8955c', '#8c6c40'],
-  leaves: ['#3f7a26', '#2b5a1a', '#58962f', '#1a3410'],
-  deepslate: ['#4d4d55', '#38383e', '#606068', '#2a2a2f'],
-  netherrack: ['#7a2e2e', '#5a1e1e', '#944242', '#481414'],
-  // the fourth colour of ore is the ore itself (picked from ORES)
-  ore: ['#7f7f7f', '#696969', '#939393', '#5decf5'],
-  bricks: ['#966454', '#a0988c', '#7c4c3e', '#a8705c'],
-  wool: ['#e9ecec', '#c8cccc', '#ffffff', '#b8bcbc'],
-  glass: ['#c6e2ec', '#eef8fb', '#ffffff', '#a8c8d4'],
-};
-const ORES = H('#2a2a2a', '#d8af93', '#fcee4b', '#5decf5', '#d01010', '#17dd62', '#2a4fb8', '#c8784a');
-const WOOL = H('#e9ecec', '#f07613', '#bd44b3', '#3aafd9', '#f8c627', '#70b919', '#ed8dac', '#3e4447', '#8e8e86', '#158991', '#792aac', '#35399d', '#724728', '#546d1b', '#a12722', '#141519');
 /** Four shades of one colour, for wool and "match my build" disguises. */
 export const shadesOf = (c: RGB): RGB[] => [c, scale(c, 0.84), mix(c, WHITE, 0.14), scale(c, 0.72)];
 /** Tints for the colors re-roll: as is, darker, warmer, cooler, lighter. */
@@ -119,22 +100,12 @@ export function genCamoColors(rng: Rng, wild: boolean, c: CostumeSpec) {
       break;
     }
     case 'blockCamo': {
-      if (c.variant === 'ore') {
-        // stone with a different ore each time
-        [c.main, c.alt, c.accent] = BLOCKS.ore.slice(0, 3).map(hex);
-        c.glow = pick(rng, ORES.filter((o) => colorDistance(o, c.glow) > 12));
-        break;
-      }
-      if (c.variant === 'wool') {
-        setColors(c, shadesOf(pick(rng, WOOL.filter((w) => colorDistance(w, c.main) > 12))));
-        break;
-      }
       if (c.variant === 'custom') {
         // "match my build": a different tint of the chosen colour
         setColors(c, shadesOf(pick(rng, TINTS.slice(1))(c.main)));
         break;
       }
-      const base = (BLOCKS[c.variant] ?? BLOCKS.stone).map(hex);
+      const base = (BLOCK_MAP[c.variant] ?? BLOCK_MAP.stone).colors.map(hex);
       const tints = TINTS.map((t) => base.map(t));
       // a new disguise has the true block colors, so it matches the real block; re-rolls tint it
       const set = colorDistance(c.main, base[0]) > 12 ? tints[0] : pickSet(rng, tints, c.main);
@@ -303,76 +274,190 @@ export function paintCamoCostume(paint: BoxPainter, c: CostumeSpec, h: HumanLike
     }
 
     case 'blockCamo': {
-      const v = c.variant;
-      /** A block texture, in face-local coordinates so every box looks like a little block. */
-      const tex = (b: Box, p: Px): RGB => {
-        const [x, y] = at(b, p);
-        const r = hash(x, y, sd);
-        switch (v) {
-          case 'grass': {
-            if (p.face === 'top') return r < 0.3 ? alt : r < 0.4 ? scale(main, 1.12) : main;
-            // grass hangs over the top of the side faces of the head; the rest is dirt
-            const fringe = b === B.head ? (p.y === 0 ? 1 : p.y === 1 ? 0.8 : p.y === 2 ? 0.3 : 0) : 0;
-            if (hash(x, sd) < fringe) return r < 0.3 ? alt : main;
-            return r < 0.3 ? glow : r < 0.42 ? scale(accent, 1.15) : accent;
-          }
-          case 'cobblestone': {
-            const band = Math.floor(p.y / 3);
-            const off = band % 2 ? 2 : 0;
-            if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return alt; // mortar
-            const stone = hash(Math.floor((p.x + off) / 4), band, x - p.x, sd);
-            return stone < 0.35 ? glow : stone < 0.7 ? main : accent;
-          }
-          case 'planks': {
-            const band = Math.floor(p.y / 4);
-            if (p.y % 4 === 3) return alt; // gap between boards
-            if (p.face !== 'top' && p.face !== 'bottom' && p.x === (band % 2 ? 1 : p.w - 3)) return scale(alt, 1.15); // board ends
-            const board = hash(band, x - p.x, sd) < 0.5 ? main : glow;
-            return r < 0.15 ? scale(board, 0.9) : r < 0.25 ? accent : board;
-          }
-          case 'ore': {
-            // clumps of ore in stone
-            const cell = hash(x >> 1, y >> 1, sd + 21);
-            if (cell < 0.2 && r < 0.75) return r < 0.25 ? scale(glow, 0.72) : glow;
-            return r < 0.25 ? alt : r < 0.38 ? accent : main;
-          }
-          case 'bricks': {
-            const band = Math.floor(p.y / 3);
-            const off = band % 2 ? 2 : 0;
-            if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return alt; // mortar
-            const brick = hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : glow;
-            return r < 0.15 ? accent : brick;
-          }
-          case 'wool':
-            return (p.x + p.y) % 4 === 0 && r < 0.6 ? alt : r < 0.18 ? alt : r < 0.3 ? accent : main;
-          case 'glass': {
-            if (p.x === 0 || p.y === 0 || p.x === p.w - 1 || p.y === p.h - 1) return alt; // frame
-            const d = p.x - p.y;
-            if ((d === 1 || d === 2) && p.y <= 3) return accent; // glint
-            return r < 0.06 ? glow : main;
-          }
-          case 'custom':
-            // "match my build": speckled, block-like or planks, by the outfit's pattern
-            if (c.pattern === 1) {
-              const band = Math.floor(p.y / 3), off = band % 2 ? 2 : 0;
-              if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return glow;
-              return hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : r < 0.5 ? accent : alt;
-            }
-            if (c.pattern === 2) return p.y % 4 === 3 ? glow : r < 0.18 ? alt : r < 0.26 ? accent : main;
-            return r < 0.25 ? alt : r < 0.38 ? accent : r < 0.44 ? glow : main;
-          case 'deepslate':
-            return p.y % 3 === 1 ? (r < 0.6 ? alt : glow) : r < 0.2 ? accent : main;
-          case 'snow':
-            return r < 0.18 ? alt : r < 0.24 ? glow : r < 0.5 ? accent : main;
-          case 'leaves':
-            return r < 0.3 ? alt : r < 0.45 ? accent : r < 0.52 ? glow : main;
-          default: // stone, dirt, sand, netherrack: speckled
-            return r < 0.25 ? alt : r < 0.38 ? accent : r < 0.44 ? glow : main;
-        }
-      };
+      const look = c.variant === 'custom' ? 'custom' : (BLOCK_MAP[c.variant] ?? BLOCK_MAP.stone).look;
+      const tex = (b: Box, p: Px): RGB => (look === 'custom' ? customTexel(c, b, p, sd) : blockTexel(look, [main, alt, accent, glow], b === B.head, b, p, sd));
       paint(B.head, (p) => (c.flag && p.face === 'front' ? peek(p, false) : null) ?? flat(tex(B.head, p)));
       for (const b of [B.body, ...arms, ...legs]) paint(b, (p) => flat(tex(b, p)));
       break;
+    }
+  }
+}
+
+/** "Match my build": speckled, block-like or planks, by the outfit's pattern. */
+const customTexel = (c: CostumeSpec, b: Box, p: Px, sd: number): RGB => {
+  const { main, alt, accent, glow } = c;
+  const [x, y] = at(b, p);
+  const r = hash(x, y, sd);
+  if (c.pattern === 1) {
+    const band = Math.floor(p.y / 3), off = band % 2 ? 2 : 0;
+    if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return glow;
+    return hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : r < 0.5 ? accent : alt;
+  }
+  if (c.pattern === 2) return p.y % 4 === 3 ? glow : r < 0.18 ? alt : r < 0.26 ? accent : main;
+  return r < 0.25 ? alt : r < 0.38 ? accent : r < 0.44 ? glow : main;
+};
+
+const BOOK_COLORS = ['#8a2a2a', '#2a4a8a', '#2e6a32', '#6a4a2a', '#6a2a6a', '#a08a3a'].map(hex);
+
+/**
+ * One pixel of a block texture. Coordinates are face-local (`p.x`, `p.y` within a face of
+ * `p.w` × `p.h`), so every box of the body looks like a little block of its own.
+ * Colours: main, darker, lighter, extra.
+ */
+export function blockTexel(look: BlockLook, [main, alt, accent, glow]: RGB[], head: boolean, b: Box, p: Px, sd: number): RGB {
+  const [x, y] = at(b, p);
+  const r = hash(x, y, sd);
+  const edge = p.x === 0 || p.y === 0 || p.x === p.w - 1 || p.y === p.h - 1;
+  const side = p.face !== 'top' && p.face !== 'bottom';
+  const speckle = () => (r < 0.25 ? alt : r < 0.38 ? accent : r < 0.44 ? glow : main);
+  switch (look) {
+    case 'speckle':
+      return speckle();
+    case 'smooth':
+      return r < 0.06 ? alt : r < 0.1 ? accent : main;
+    case 'polished':
+      return edge ? alt : r < 0.08 ? accent : main;
+    case 'grass': {
+      if (p.face === 'top') return r < 0.3 ? alt : r < 0.4 ? scale(main, 1.12) : main;
+      // the top colour hangs over the top of the head's side faces; the rest is the ground below
+      const fringe = head && side ? (p.y === 0 ? 1 : p.y === 1 ? 0.8 : p.y === 2 ? 0.3 : 0) : 0;
+      if (hash(x, sd) < fringe) return r < 0.3 ? alt : main;
+      return r < 0.3 ? glow : r < 0.42 ? scale(accent, 1.15) : accent;
+    }
+    case 'cobble': {
+      const band = Math.floor(p.y / 3);
+      const off = band % 2 ? 2 : 0;
+      if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return alt; // mortar
+      const stone = hash(Math.floor((p.x + off) / 4), band, x - p.x, sd);
+      return stone < 0.35 ? glow : stone < 0.7 ? main : accent;
+    }
+    case 'bricks': {
+      const band = Math.floor(p.y / 3);
+      const off = band % 2 ? 2 : 0;
+      if (p.y % 3 === 2 || (p.x + off) % 4 === 3) return alt; // mortar
+      const brick = hash(Math.floor((p.x + off) / 4), band, x - p.x, sd) < 0.5 ? main : glow;
+      return r < 0.15 ? accent : brick;
+    }
+    case 'bigBricks': {
+      const band = Math.floor(p.y / 4);
+      const off = band % 2 ? 4 : 0;
+      if (p.y % 4 === 3 || (p.x + off) % 8 === 7) return alt;
+      if (p.y % 4 === 0) return accent; // light top edge of each brick
+      return r < 0.12 ? glow : main;
+    }
+    case 'tiles': {
+      if (p.x % 4 === 3 || p.y % 4 === 3) return alt;
+      if (p.x % 4 === 0 && p.y % 4 === 0) return accent;
+      return r < 0.15 ? glow : main;
+    }
+    case 'planks': {
+      const band = Math.floor(p.y / 4);
+      if (p.y % 4 === 3) return alt; // gap between boards
+      if (side && p.x === (band % 2 ? 1 : p.w - 3)) return scale(alt, 1.15); // board ends
+      const board = hash(band, x - p.x, sd) < 0.5 ? main : glow;
+      return r < 0.15 ? scale(board, 0.9) : r < 0.25 ? accent : board;
+    }
+    case 'log':
+    case 'pillar': {
+      if (side) {
+        if (look === 'pillar') return p.x === 0 || p.x === p.w - 1 ? alt : r < 0.1 ? accent : main;
+        // bark: darker grooves running up and down
+        return hash(x, sd + 3) < 0.3 ? (r < 0.5 ? alt : main) : r < 0.12 ? alt : main;
+      }
+      // the end grain: rings
+      const d = Math.max(Math.abs(p.x - (p.w - 1) / 2), Math.abs(p.y - (p.h - 1) / 2));
+      const outer = Math.max((p.w - 1) / 2, (p.h - 1) / 2);
+      if (d > outer - 0.6) return look === 'pillar' ? alt : main;
+      return Math.floor(d) % 2 ? accent : glow;
+    }
+    case 'layers':
+      return hash(y >> 1, sd + 4) < 0.4 ? (r < 0.2 ? accent : alt) : r < 0.1 ? accent : r < 0.15 ? glow : main;
+    case 'stripes':
+      return p.y % 3 === 1 ? (r < 0.6 ? alt : glow) : r < 0.2 ? accent : main;
+    case 'ore': {
+      // clumps of ore in the stone
+      const cell = hash(x >> 1, y >> 1, sd + 21);
+      if (cell < 0.2 && r < 0.75) return r < 0.25 ? scale(glow, 0.72) : glow;
+      return r < 0.25 ? alt : r < 0.38 ? accent : main;
+    }
+    case 'wool':
+      return (p.x + p.y) % 4 === 0 && r < 0.6 ? alt : r < 0.18 ? alt : r < 0.3 ? accent : main;
+    case 'glass': {
+      if (edge) return alt; // frame
+      const d = p.x - p.y;
+      if ((d === 1 || d === 2) && p.y <= 3) return accent; // glint
+      return r < 0.06 ? glow : main;
+    }
+    case 'leaves':
+      return r < 0.3 ? alt : r < 0.45 ? accent : r < 0.52 ? glow : main;
+    case 'snow':
+      return r < 0.18 ? alt : r < 0.24 ? glow : r < 0.5 ? accent : main;
+    case 'cracks': {
+      // glowing cracks between dark plates
+      const cx = (p.x + Math.floor(hash(p.y >> 2, x - p.x, sd) * 4)) % 5 === 0;
+      const cy = (p.y + Math.floor(hash(p.x >> 2, y - p.y, sd + 1) * 4)) % 5 === 0;
+      if (cx || cy) return r < 0.35 ? glow : accent;
+      return r < 0.3 ? alt : main;
+    }
+    case 'blobs': {
+      const cell = hash(x >> 1, y >> 1, sd + 5);
+      if (cell < 0.35) return r < 0.5 ? glow : accent;
+      return r < 0.3 ? alt : main;
+    }
+    case 'metal': {
+      if (edge) return p.x === p.w - 1 || p.y === p.h - 1 ? alt : accent;
+      const d = p.x - p.y;
+      if (d >= 1 && d <= 2 && p.y <= 3) return accent; // shine
+      return r < 0.05 ? glow : r < 0.12 ? scale(main, 0.94) : main;
+    }
+    case 'chiseled': {
+      if (edge) return alt;
+      if (p.x === 1 || p.y === 1 || p.x === p.w - 2 || p.y === p.h - 2) return accent;
+      if (p.x >= 2 && p.y >= 2 && p.x <= p.w - 3 && p.y <= p.h - 3) return (p.x + p.y) % 2 && r < 0.5 ? scale(glow, 0.9) : glow;
+      return main;
+    }
+    case 'ribs':
+      if (!side) return p.x === Math.floor(p.w / 2) && p.y === Math.floor(p.h / 2) ? glow : r < 0.15 ? alt : main;
+      return p.x % 3 === 0 ? alt : r < 0.12 ? accent : main;
+    case 'holes':
+      return hash(x, y, sd + 3) < 0.18 ? glow : r < 0.3 ? alt : r < 0.4 ? accent : main;
+    case 'books': {
+      if (!side || p.y % 8 === 0 || p.y % 8 === 7) return r < 0.2 ? alt : main; // shelves
+      if (p.x === 0 || p.x === p.w - 1) return alt;
+      const book = BOOK_COLORS[Math.floor(hash(x, y >> 3, sd + 6) * BOOK_COLORS.length)];
+      return p.y % 8 === 1 ? scale(book, 1.2) : hash(x, y >> 3, sd + 7) < 0.15 ? glow : book;
+    }
+    case 'band': {
+      if (!side) return edge ? alt : r < 0.1 ? accent : main;
+      const t = (p.y + 0.5) / p.h;
+      if (t > 0.36 && t < 0.64) return accent;
+      if (Math.abs(t - 0.36) < 0.5 / p.h + 0.04 || Math.abs(t - 0.64) < 0.5 / p.h + 0.04) return glow;
+      return p.x % 3 === 2 ? alt : main;
+    }
+    case 'glazed': {
+      // a pattern of quarter rings in each 8 × 8 tile, turned a different way per face
+      const turn = ({ front: 0, back: 2, left: 1, right: 3, top: 0, bottom: 2 } as const)[p.face];
+      let u = p.x % 8, v = p.y % 8;
+      for (let k = 0; k < turn; k++) [u, v] = [7 - v, u];
+      const d = Math.hypot(u, v);
+      if (u === 7 || v === 7) return alt;
+      if (Math.hypot(7 - u, 7 - v) < 2.5) return glow;
+      return Math.floor(d / 2) % 2 ? accent : main;
+    }
+    case 'spots':
+      return hash(x >> 1, y >> 1, sd + 9) < 0.22 ? (r < 0.15 ? scale(glow, 0.9) : glow) : r < 0.2 ? alt : main;
+    case 'jelly':
+      if (edge) return main;
+      return p.x === 1 || p.y === 1 || p.x === p.w - 2 || p.y === p.h - 2 ? alt : r < 0.1 ? glow : accent;
+    case 'gravel': {
+      const cell = hash(x >> 1, y >> 1, sd + 2);
+      if (r < 0.15) return alt;
+      return cell < 0.33 ? alt : cell < 0.6 ? main : cell < 0.82 ? accent : glow;
+    }
+    case 'crystal': {
+      const f = ((x + y) >> 1) % 3;
+      if (r < 0.08) return glow;
+      return f === 0 ? main : f === 1 ? accent : alt;
     }
   }
 }
