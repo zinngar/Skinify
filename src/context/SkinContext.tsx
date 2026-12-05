@@ -126,6 +126,8 @@ interface SkinContextType {
   setMatchTone: (match: boolean) => void;
   /** Keep the head on the canvas and roll a new body, arms and legs. */
   keepHeadRollRest: () => Promise<void>;
+  /** Open the skin of the day for `day` ("YYYY-MM-DD"). */
+  openDaily: (day: string) => Promise<void>;
   resetCameraCount: number;
   resetCamera: () => void;
   references: ReferenceItem[];
@@ -349,6 +351,18 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setLocks((l) => l.filter((p) => available.includes(p)));
   }, [wildColors, randomSpec, loadPixels, remember, theme, locks, gender]);
 
+  const openDaily = useCallback(async (day: string) => {
+    const gen = await loadGenerator();
+    const { spec, pixels } = gen.dailySkin(day);
+    const model = armModelRef.current;
+    loadPixels(gen.convertArms(pixels, 'classic', model), model);
+    setRandomSpec(spec);
+    const k = gen.kindOf(spec);
+    remember(k);
+    setMixKinds({ head: k, body: k, arms: k, legs: k, feet: k });
+    setLocks([]);
+  }, [loadPixels, remember]);
+
   const camoFromColor = useCallback(async (color: string) => {
     const gen = await loadGenerator();
     const { spec, pixels } = gen.customCamo(color);
@@ -482,7 +496,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
       randomMode, setRandomMode, addAddon, addonHistory, removeAddon, mixThemes, setMixTheme, mixLocks, toggleMixLock, mixKinds, mix,
-      matchTone, setMatchTone, keepHeadRollRest,
+      matchTone, setMatchTone, keepHeadRollRest, openDaily,
       resetCameraCount, resetCamera,
       references, setReferences,
       templateVisible, setTemplateVisible,

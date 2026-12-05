@@ -1,3 +1,4 @@
+import DailySkin from './DailySkin';
 import React, { useEffect, useState } from 'react';
 import { Dices, User, Scissors, Smile, Shirt, Palette, Eye, Sparkles, Lock, LockOpen, Cpu, Shuffle } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
@@ -138,6 +139,7 @@ const SkinRandomizer: React.FC = () => {
   return (
     <div className="flex flex-col gap-3">
       {modeSwitch}
+      <DailySkin />
       {/* Theme: category, then a specific kind */}
       <div className="flex flex-col gap-1.5">
         <div className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-0.5 lg:flex-wrap lg:overflow-visible" role="radiogroup" aria-label="Theme category">
