@@ -68,6 +68,10 @@ interface SkinContextType {
   setBrushSize: (size: number) => void;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   undo: () => void;
+  /** Every saved step, oldest first (undone steps after `at`), as PNG data URLs. */
+  timeline: { steps: string[]; at: number };
+  /** Go straight to step `i` of the timeline (the steps after it can still be redone). */
+  jumpTo: (i: number) => void;
   redo: () => void;
   saveHistory: () => void;
   clearCanvas: () => void;
@@ -172,6 +176,11 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const historyRef = useRef<Snapshot[]>([]);
   const redoRef = useRef<Snapshot[]>([]);
+  const [timeline, setTimeline] = useState<{ steps: string[]; at: number }>({ steps: [], at: -1 });
+  const syncTimeline = useCallback(() => {
+    const steps = [...historyRef.current, ...[...redoRef.current].reverse()].map((s) => s.d);
+    setTimeline({ steps, at: historyRef.current.length - 1 });
+  }, []);
   const [armModel, setArmModelState] = useState<ArmModel>('classic');
   const armModelRef = useRef<ArmModel>('classic');
   const applyModel = (m: ArmModel) => { armModelRef.current = m; setArmModelState(m); };
@@ -187,9 +196,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
         const initialData = canvas.toDataURL();
         setSkinData(initialData);
         historyRef.current = [{ d: initialData, m: armModelRef.current }];
+        syncTimeline();
       }
     }
-  }, [skinData]);
+  }, [skinData, syncTimeline]);
 
   const saveHistory = useCallback(() => {
     if (canvasRef.current) {
@@ -201,9 +211,10 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
         if (historyRef.current.length > 50) historyRef.current.shift();
         redoRef.current = [];
         setSkinData(d);
+        syncTimeline();
       }
     }
-  }, []);
+  }, [syncTimeline]);
 
   const restore = useCallback((snap: Snapshot) => {
     applyModel(snap.m);
@@ -223,16 +234,27 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     if (historyRef.current.length > 1) {
       redoRef.current.push(historyRef.current.pop()!);
       restore(historyRef.current[historyRef.current.length - 1]);
+      syncTimeline();
     }
-  }, [restore]);
+  }, [restore, syncTimeline]);
 
   const redo = useCallback(() => {
     if (redoRef.current.length > 0) {
       const next = redoRef.current.pop()!;
       historyRef.current.push(next);
       restore(next);
+      syncTimeline();
     }
-  }, [restore]);
+  }, [restore, syncTimeline]);
+
+  const jumpTo = useCallback((i: number) => {
+    const all = [...historyRef.current, ...[...redoRef.current].reverse()];
+    if (i < 0 || i >= all.length || i === historyRef.current.length - 1) return;
+    historyRef.current = all.slice(0, i + 1);
+    redoRef.current = all.slice(i + 1).reverse();
+    restore(all[i]);
+    syncTimeline();
+  }, [restore, syncTimeline]);
 
   // Ctrl/⌘ + Z undoes, Ctrl/⌘ + Shift + Z or Ctrl + Y redoes (not while typing in a field)
   useEffect(() => {
@@ -491,7 +513,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
       tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, text, setText, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
-      undo, redo, saveHistory,
+      undo, redo, saveHistory, timeline, jumpTo,
       clearCanvas, loadSkin, armModel, setArmModel,
       recent, favorites, isFavorite, cape, setCape, capeWear, setCapeWear, pinned, setPinned, armour, setArmour, toggleFavorite, removeFavorite, renameFavorite, openSaved,
       randomSpec, wildColors, setWildColors, gender, setGender, theme, setTheme, locks, toggleLock, randomize, camoFromColor,
