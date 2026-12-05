@@ -34,7 +34,8 @@ const PixelEditor: React.FC = () => {
 
   // Cache for loaded images
   const imageCache = useRef<Map<string, HTMLImageElement>>(new Map());
-  const [, forceUpdate] = useState({});
+  // bumped when a picture finishes loading, so the canvas redraws with it
+  const [imagesLoaded, setImagesLoaded] = useState(0);
 
   // Template image
   const templateImgRef = useRef<HTMLImageElement | null>(null);
@@ -44,7 +45,7 @@ const PixelEditor: React.FC = () => {
     img.src = `${import.meta.env.BASE_URL}skin-template.png`;
     img.onload = () => {
       templateImgRef.current = img;
-      forceUpdate({});
+      setImagesLoaded((n) => n + 1);
     };
     img.onerror = () => {
         // Fallback or just log
@@ -60,7 +61,7 @@ const PixelEditor: React.FC = () => {
         img.src = ref.url;
         img.onload = () => {
           imageCache.current.set(ref.url, img);
-          forceUpdate({});
+          setImagesLoaded((n) => n + 1);
         };
       }
     });
@@ -100,23 +101,27 @@ const PixelEditor: React.FC = () => {
       ctx.globalAlpha = 1.0;
     }
 
-    // Draw Reference Items
-    references.forEach(ref => {
-      if (ref.visible) {
-        const img = imageCache.current.get(ref.url);
-        if (img && img.complete && img.width > 0) {
-          ctx.globalAlpha = ref.opacity;
-          const drawW = size * ref.scale;
-          const drawH = (img.height / img.width) * drawW;
-          ctx.drawImage(img, ref.x * px, ref.y * px, drawW, drawH);
-          ctx.globalAlpha = 1.0;
-        }
+    const drawRefs = (onTop: boolean) => references.forEach(ref => {
+      if (!ref.visible || (ref.onTop ?? true) !== onTop) return;
+      const img = imageCache.current.get(ref.url);
+      if (img && img.complete && img.width > 0) {
+        ctx.globalAlpha = ref.opacity;
+        const drawW = size * ref.scale;
+        const drawH = (img.height / img.width) * drawW;
+        ctx.drawImage(img, ref.x * px, ref.y * px, drawW, drawH);
+        ctx.globalAlpha = 1.0;
       }
     });
+
+    // References behind the skin show through its empty pixels only
+    drawRefs(false);
 
     // Draw actual skin
     ctx.drawImage(hiddenCanvas, 0, 0, 64, 64, 0, 0, size, size);
     if (veil) ctx.drawImage(veil, 0, 0, 64, 64, 0, 0, size, size);
+
+    // References on top, see-through, for tracing over
+    drawRefs(true);
 
     if (showGrid && px >= 3) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
@@ -150,7 +155,7 @@ const PixelEditor: React.FC = () => {
   // Redraw whenever anything visible changes (incl. undo/redo/import via skinData)
   useEffect(() => {
     updateDisplay();
-  }, [updateDisplay, backingSize, skinData]);
+  }, [updateDisplay, backingSize, skinData, imagesLoaded]);
 
   // Fit the skin to the available space on first layout
   const fitToScreen = useCallback(() => {

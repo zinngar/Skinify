@@ -17,9 +17,11 @@ const ReferenceManager: React.FC = () => {
         name: file.name,
         x: 0,
         y: 0,
-        scale: 1
+        scale: 1,
+        onTop: true,
       }]);
     }
+    e.target.value = ''; // so picking the same file again still adds it
   };
 
   const updateRef = (id: string, updates: Partial<ReferenceItem>) => {
@@ -29,7 +31,7 @@ const ReferenceManager: React.FC = () => {
   const removeRef = (id: string) => {
     setReferences(refs => {
         const ref = refs.find(r => r.id === id);
-        if (ref) URL.revokeObjectURL(ref.url);
+        if (ref?.url.startsWith('blob:')) URL.revokeObjectURL(ref.url);
         return refs.filter(r => r.id !== id);
     });
   };
@@ -83,6 +85,20 @@ const ReferenceManager: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-1" role="radiogroup" aria-label={`Where ${ref.name} is drawn`}>
+                {([[true, 'Over the skin'], [false, 'Behind the skin']] as const).map(([top, label]) => (
+                  <button
+                    key={label}
+                    role="radio"
+                    aria-checked={(ref.onTop ?? true) === top}
+                    onClick={() => updateRef(ref.id, { onTop: top })}
+                    className={`py-1.5 rounded-md border text-[11px] font-bold ${(ref.onTop ?? true) === top ? 'border-blue-500 bg-blue-500/15 text-zinc-100' : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <div className="space-y-1">
                 <label className="text-[10px] text-zinc-500 uppercase font-bold">Opacity</label>
                 <input
@@ -108,7 +124,7 @@ const ReferenceManager: React.FC = () => {
                   <label className="text-[10px] text-zinc-500 uppercase font-bold">X</label>
                   <input
                     type="number" value={ref.x}
-                    onChange={(e) => updateRef(ref.id, { x: parseInt(e.target.value) })}
+                    onChange={(e) => updateRef(ref.id, { x: Number.parseInt(e.target.value) || 0 })}
                     className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-2 lg:py-1 text-base lg:text-xs"
                   />
                 </div>
@@ -116,7 +132,7 @@ const ReferenceManager: React.FC = () => {
                   <label className="text-[10px] text-zinc-500 uppercase font-bold">Y</label>
                   <input
                     type="number" value={ref.y}
-                    onChange={(e) => updateRef(ref.id, { y: parseInt(e.target.value) })}
+                    onChange={(e) => updateRef(ref.id, { y: Number.parseInt(e.target.value) || 0 })}
                     className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-2 lg:py-1 text-base lg:text-xs"
                   />
                 </div>

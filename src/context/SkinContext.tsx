@@ -26,6 +26,8 @@ export interface ReferenceItem {
   x: number;
   y: number;
   scale: number;
+  /** Drawn over the skin (for tracing) rather than behind it. */
+  onTop?: boolean;
 }
 
 interface SkinContextType {

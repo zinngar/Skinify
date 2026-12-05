@@ -86,6 +86,7 @@ const SkinSearch: React.FC = () => {
       x: 0,
       y: 0,
       scale: 1,
+      onTop: true,
     }]);
     setNotice(`Added ${result.query}'s skin as a reference overlay.`);
   };
