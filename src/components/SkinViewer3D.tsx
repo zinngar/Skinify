@@ -9,6 +9,7 @@ import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, 
 import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
 import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
+import { wearArmour } from '../lib/armour';
 import { SCENES, SCENE_IDS, sceneCanvas, type SceneId } from '../lib/scenes';
 import { downloadBlob } from '../lib/zip';
 
@@ -33,7 +34,7 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, cape, capeWear, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern, text,
+    canvasRef: skinCanvasRef, cape, capeWear, armour, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern, text,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
@@ -89,10 +90,29 @@ const SkinViewer3D: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (viewerRef.current && skinData) {
-      viewerRef.current.loadSkin(skinData, { model: armModel === 'slim' ? 'slim' : 'default' });
+    const viewer = viewerRef.current;
+    if (!viewer || !skinData) return;
+    const model = armModel === 'slim' ? 'slim' : 'default';
+    // Armour is drawn on a copy of the skin for the preview only, and hidden while painting on the model
+    if (!armour || !armour.pieces.length || painting) {
+      viewer.loadSkin(skinData, { model });
+      return;
     }
-  }, [skinData, armModel]);
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!live) return;
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const px = wearArmour(ctx.getImageData(0, 0, 64, 64).data, armour, armModel);
+      ctx.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, 64, 64), 0, 0);
+      viewer.loadSkin(c, { model });
+    };
+    img.src = skinData;
+    return () => { live = false; };
+  }, [skinData, armModel, armour, painting]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
