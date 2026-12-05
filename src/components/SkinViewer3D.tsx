@@ -5,7 +5,7 @@ import {
 } from 'skinview3d';
 import { CanvasTexture, MOUSE, NearestFilter, Raycaster, SRGBColorSpace, TOUCH, Vector2, type Mesh, type Object3D } from 'three';
 import { useSkin } from '../context/SkinContext';
-import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, type Point } from '../lib/paintOps';
+import { fillRegion, linePoints, mirrorPoint, OUTLINE_TOLERANCE, outlineRegion, paintPattern, paintPoints, stampPoints, textPoints, type Point } from '../lib/paintOps';
 import { Maximize2, RotateCcw, Pause, Play, Brush, Film, Loader2 } from 'lucide-react';
 import { CheerAnimation, DanceAnimation, SitAnimation, SwingAnimation } from '../lib/poses';
 import { encodeGif } from '../lib/gif';
@@ -33,7 +33,7 @@ const SkinViewer3D: React.FC = () => {
   const viewerRef = useRef<SkinViewer | null>(null);
   const {
     skinData, armModel, resetCameraCount,
-    canvasRef: skinCanvasRef, cape, capeWear, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern,
+    canvasRef: skinCanvasRef, cape, capeWear, tool, brushColor, brushColor2, mirror, saveHistory, setBrushColor, layer, paintMask, stamp, pattern, text,
   } = useSkin();
   const [pose, setPose] = useState('idle');
   const [spinning, setSpinning] = useState(true);
@@ -231,6 +231,13 @@ const SkinViewer3D: React.FC = () => {
       return;
     }
     if (tool === 'select') return; // selections are made on the flat texture
+    if (tool === 'text') {
+      if (s.changed || !text.trim()) return; // one line of text per tap
+      paintPoints(ctx, textPoints(p, text), { mode: 'brush', color: brushColor, mirror: false, model: armModel, mask: paintMask });
+      s.changed = true;
+      viewer.loadSkin(skinCanvas, { model: armModel === 'slim' ? 'slim' : 'default' });
+      return;
+    }
     if (tool === 'outline') {
       if (s.changed) return; // one outline per tap
       const img = ctx.getImageData(0, 0, 64, 64);

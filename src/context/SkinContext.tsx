@@ -49,6 +49,9 @@ interface SkinContextType {
   setSelection: (r: Rect | null) => void;
   selectCopy: boolean;
   setSelectCopy: (c: boolean) => void;
+  /** Text tool: what it writes. */
+  text: string;
+  setText: (t: string) => void;
   stamp: StampId;
   setStamp: (id: StampId) => void;
   pattern: PatternId;
@@ -142,6 +145,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [brushColor2, setBrushColor2] = useState('#1d1d22');
   const [selection, setSelection] = useState<Rect | null>(null);
   const [selectCopy, setSelectCopy] = useState(false);
+  const [text, setText] = useState('HELLO');
   const [stamp, setStamp] = useState<StampId>('star');
   const [pattern, setPattern] = useState<PatternId>('stripes');
   const [layer, setLayer] = useState<LayerTarget>('both');
@@ -449,7 +453,7 @@ export const SkinProvider: FC<{ children: ReactNode }> = ({ children }) => {
     <SkinContext.Provider value={{
       skinData, setSkinData,
       brushColor, setBrushColor,
-      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
+      tool, setTool, mirror, setMirror, checkOpen, setCheckOpen, brushColor2, setBrushColor2, text, setText, selection, setSelection, selectCopy, setSelectCopy, stamp, setStamp, pattern, setPattern, layer, setLayer, protectedParts, toggleProtected, paintMask,
       brushSize, setBrushSize,
       canvasRef,
       undo, redo, saveHistory,

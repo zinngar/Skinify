@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowLeftRight, Copy, FlipHorizontal2, Move, Trash2, X } from 'lucide-react';
 import { useSkin } from '../context/SkinContext';
-import { PATTERNS, PATTERN_IDS, STAMPS, STAMP_IDS, flipRect, type PatternId, type StampId } from '../lib/paintOps';
+import { PATTERNS, PATTERN_IDS, STAMPS, STAMP_IDS, TEXT_CHARS, flipRect, textPoints, type PatternId, type StampId } from '../lib/paintOps';
 
 const STAMP_NAMES: Record<StampId, string> = {
   star: 'Star', heart: 'Heart', diamond: 'Diamond', circle: 'Circle', smile: 'Smile', bolt: 'Lightning', skull: 'Skull', flower: 'Flower', cross: 'Plus', note: 'Music note',
@@ -61,10 +61,44 @@ const SelectOptions: React.FC = () => {
   );
 };
 
+/** Options for the text tool: what to write, with a preview of how it comes out. */
+const TextOptions: React.FC = () => {
+  const { text, setText, brushColor } = useSkin();
+  const pts = textPoints({ x: 0, y: 0 }, text);
+  const w = Math.max(1, ...pts.map((p) => p.x + 1));
+  const lit = new Set(pts.map((p) => p.y * 64 + p.x));
+  const unknown = [...new Set([...text.toUpperCase()].filter((c) => !TEXT_CHARS.includes(c)))];
+  return (
+    <div className="space-y-2">
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value.slice(0, 16))}
+        placeholder="Type a word"
+        aria-label="Text to write"
+        className="w-full px-2 py-1.5 rounded-md bg-zinc-800 border border-zinc-700 text-base lg:text-xs font-mono uppercase text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-blue-500"
+      />
+      {text.trim() && (
+        <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 overflow-x-auto">
+          <div className="grid gap-px" style={{ gridTemplateColumns: `repeat(${w}, 6px)` }} aria-hidden>
+            {Array.from({ length: 5 * w }, (_, i) => (
+              <span key={i} className="w-1.5 h-1.5" style={{ backgroundColor: lit.has(Math.floor(i / w) * 64 + (i % w)) ? brushColor : 'transparent' }} />
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="text-[10px] text-zinc-500 px-1">
+        Tap where the top-left of the text should go. Letters are 3 × 5 pixels, {w} pixels wide in all.
+        {unknown.length > 0 && ` Shown as "?": ${unknown.join(' ')}`}
+      </p>
+    </div>
+  );
+};
+
 /** Options for the stamp tool (which shape), the pattern fill (which pattern, second colour), selections and outlines. */
 const StencilOptions: React.FC = () => {
   const { tool, stamp, setStamp, pattern, setPattern, brushColor, brushColor2, setBrushColor, setBrushColor2 } = useSkin();
   if (tool === 'select') return <SelectOptions />;
+  if (tool === 'text') return <TextOptions />;
   if (tool === 'outline') return <p className="text-[10px] text-zinc-500 px-1">Tap an area of one colour to darken its edge, like an outline. Mirror outlines the other side too.</p>;
   if (tool !== 'stamp' && tool !== 'pattern') return null;
   const cell = (active: boolean) => `p-1.5 rounded-md border transition-colors ${active ? 'border-blue-500 bg-blue-500/15' : 'border-zinc-700 bg-zinc-800 hover:border-zinc-500'}`;
